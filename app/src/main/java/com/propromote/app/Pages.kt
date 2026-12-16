@@ -1,0 +1,197 @@
+package com.propromote.app
+
+import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.style.TextOverflow
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.*
+
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.unit.sp
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import java.util.Locale
+
+@Composable
+internal fun EntryRow(e: Entry, projects: List<Project>, open: () -> Unit) {
+    val p=projects.first { it.id==e.project }
+    val colors=MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clickable(onClick=open).padding(horizontal=20.dp,vertical=16.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+        Text(p.emoji,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.widthIn(max=52.dp),maxLines=1)
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+            Text(p.name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(e.local().format(DateTimeFormatter.ofPattern("yyyy-MM-dd  HH:mm:ss")),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+            if(e.values.isNotEmpty()) Text(e.values.values.joinToString(" · "),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium)
+        }
+        if(e.favorite) Icon(Icons.Default.Favorite,null,tint=colors.primary,modifier=Modifier.size(18.dp))
+        Icon(Icons.Default.ChevronRight,null,tint=colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Header(title:String,back:()->Unit,actions:@Composable RowScope.()->Unit={}) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        IconButton(onClick=back) { Icon(Icons.AutoMirrored.Filled.ArrowBack,LocalLanguage.current["返回"]) }
+        Text(title,Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+        actions()
+    }
+}
+
+@Composable
+internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,back:()->Unit,open:(Entry)->Unit,save:(Project)->Unit) {
+    val lang=LocalLanguage.current
+    var name by rememberSaveable { mutableStateOf(p.name) }
+    var emoji by rememberSaveable { mutableStateOf(p.emoji) }
+    var fields by rememberSaveable { mutableStateOf(p.fields.joinToString("\n")) }
+    val duplicate=projects.any { it.id!=p.id && it.name==name.trim() }
+    val rows=remember(entries,p.id) { entries.filter { it.project==p.id } }
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp,22.dp,20.dp,64.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        item { Header(if(p.id==0L) lang["新项目"] else p.emoji+" "+p.name,back) }
+        item {
+            SectionCard(lang["项目设置"]) {
+                Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(emoji,{emoji=it},Modifier.width(88.dp),label={Text("Emoji")},singleLine=true)
+                    OutlinedTextField(name,{name=it},Modifier.weight(1f),label={Text(lang["项目名称"])},singleLine=true,isError=duplicate)
+                }
+                if(duplicate) Text(lang["已有同名项目"],color=MaterialTheme.colorScheme.error)
+                Spacer(Modifier.height(16.dp))
+                OutlinedTextField(fields,{fields=it},Modifier.fillMaxWidth(),label={Text(lang["自定义字段"])},minLines=3)
+                Text(lang["每行一个字段，留空只计次。已填内容会保留。"],Modifier.padding(vertical=12.dp),style=MaterialTheme.typography.bodySmall)
+                Button(onClick={
+                    save(p.copy(name=name.trim(),emoji=emoji.trim(),fields=fields.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()))
+                },enabled=name.isNotBlank() && emoji.isNotBlank() && !duplicate,modifier=Modifier.fillMaxWidth()) { Text(lang["保存"]) }
+            }
+        }
+        if(p.id!=0L) {
+            item { Text(lang["共 %d 次"].format(rows.size),Modifier.padding(start=10.dp),style=MaterialTheme.typography.titleMedium) }
+            items(rows,key={it.id}) { e ->
+                Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
+                    EntryRow(e,projects) { open(e) }
+                }
+            }
+        }
+    }
+}
+
+private fun pickTime(context:Context,e:Entry,save:(Entry)->Unit) {
+    val t=e.local()
+    DatePickerDialog(context,{ _,year,month,day ->
+        TimePickerDialog(context,{ _,hour,minute ->
+            val time=LocalDate.of(year,month+1,day).atTime(hour,minute,t.second).atZone(t.zone)
+            save(e.copy(time=time.toInstant().toEpochMilli()))
+        },t.hour,t.minute,android.text.format.DateFormat.is24HourFormat(context)).show()
+    },t.year,t.monthValue-1,t.dayOfMonth).show()
+}
+
+@Composable
+internal fun Detail(e:Entry,p:Project,back:()->Unit,save:(Entry?)->Unit) {
+    val lang=LocalLanguage.current
+    val context=LocalContext.current
+    val colors=MaterialTheme.colorScheme
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    var field by rememberSaveable { mutableStateOf<String?>(null) }
+    val t=e.local()
+    val locale=Locale.forLanguageTag(lang.tag)
+    val date=t.format(DateTimeFormatter.ofPattern(if(lang==UiLanguage.ENGLISH) "EEE, MMM d, yyyy" else "yyyy 年 M 月 d 日  EEEE",locale))
+    Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
+        Header(p.emoji+" "+p.name,back) {
+            IconButton(onClick={save(e.copy(favorite=!e.favorite))}) {
+                Icon(if(e.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,lang[if(e.favorite) "取消收藏" else "收藏"],tint=colors.primary)
+            }
+            IconButton(onClick={deleting=true}) { Icon(Icons.Default.DeleteOutline,lang["删除"]) }
+        }
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(top=14.dp,bottom=64.dp)) {
+            item {
+                SectionCard(lang["时间"],edit={pickTime(context,e,save)}) {
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment=Alignment.Bottom) {
+                                Text(t.format(DateTimeFormatter.ofPattern("HH:mm")),style=MaterialTheme.typography.displayMedium,color=colors.primary)
+                                Text(t.format(DateTimeFormatter.ofPattern(":ss")),Modifier.padding(bottom=6.dp),style=MaterialTheme.typography.headlineSmall,color=colors.primary.copy(alpha=.65f))
+                            }
+                            Text(date,style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant)
+                        }
+                        ClockFace(t.hour,t.minute)
+                    }
+                }
+            }
+            items((p.fields+e.values.keys).distinct()) { key ->
+                SectionCard(key,edit={field=key}) {
+                    val value=e.values[key].orEmpty()
+                    if(value.isEmpty()) Text(lang["未填写"],color=colors.onSurfaceVariant)
+                    else SelectionContainer { Text(value,lineHeight=28.sp) }
+                    val uri=android.net.Uri.parse(value.trim())
+                    if(uri.scheme in listOf("http","https") && !uri.host.isNullOrBlank()) {
+                        TextButton(onClick={
+                            runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,uri)) }
+                                .onFailure { android.widget.Toast.makeText(context,lang["无法打开链接"],android.widget.Toast.LENGTH_SHORT).show() }
+                        }) { Text(lang["打开链接"]+" ↗") }
+                    }
+                }
+            }
+        }
+    }
+    field?.let { key ->
+        var draft by rememberSaveable(key) { mutableStateOf(e.values[key].orEmpty()) }
+        AlertDialog(onDismissRequest={field=null},title={Text(key)},text={
+            OutlinedTextField(draft,{draft=it},Modifier.fillMaxWidth(),minLines=3,maxLines=8)
+        },confirmButton={Button(onClick={
+            save(e.copy(values=if(draft.isBlank()) e.values-key else e.values+(key to draft)))
+            field=null
+        }) {Text(lang["保存"])}},dismissButton={TextButton(onClick={field=null}){Text(lang["取消"])}})
+    }
+    if(deleting) AlertDialog(onDismissRequest={deleting=false},title={Text(lang["删除这条记录？"])},
+        text={Text(p.name+" · "+date)},confirmButton={TextButton(onClick={save(null)}) {Text(lang["删除"],color=colors.error)}},
+        dismissButton={TextButton(onClick={deleting=false}){Text(lang["取消"])}})
+}
+
+@Composable
+private fun ClockFace(hour:Int,minute:Int) {
+    val ink=MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(64.dp)) {
+        val r=size.minDimension/2
+        fun tip(turn:Double,length:Float):androidx.compose.ui.geometry.Offset {
+            val a=turn*2*Math.PI
+            return center+androidx.compose.ui.geometry.Offset(Math.sin(a).toFloat(),-Math.cos(a).toFloat())*(r*length)
+        }
+        drawCircle(ink.copy(alpha=.08f))
+        repeat(12) { i -> drawCircle(ink.copy(alpha=.52f),if(i%3==0) 1.8.dp.toPx() else 1.dp.toPx(),tip(i/12.0,.8f)) }
+        drawLine(ink,center,tip((hour+minute/60.0)/12,.42f),3.dp.toPx(),androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(ink,center,tip(minute/60.0,.65f),2.dp.toPx(),androidx.compose.ui.graphics.StrokeCap.Round)
+        drawCircle(ink,2.5.dp.toPx())
+    }
+}

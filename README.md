@@ -1,6 +1,8 @@
 # 瞬记 · Quick Recorder 2
 
-点项目即可记录时间和次数，点「补充」或从统计明细补写内容。在设置中编辑各项目的字段，每行一个。移除字段后，已填写的值仍随原记录保留。数据只存在本机，卸载会清除。
+点项目上的 ＋ 记录一次，点卡片编辑项目、Emoji 和字段。点记录可单独编辑时间与各字段、收藏或删除。统计支持按项目和收藏筛选。
+
+设置支持简体中文、繁體中文和英文。历史备份导出明文 JSON，导入会追加记录，重复导入会产生副本。卸载前请先备份。
 
 [下载 APK](https://github.com/461c/quick-recorder2/raw/refs/heads/apk/QuickRecorder.apk) · [构建](https://github.com/461c/quick-recorder2/actions)
 

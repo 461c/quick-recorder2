@@ -55,15 +55,16 @@ internal fun SettingsHeading(icon: androidx.compose.ui.graphics.vector.ImageVect
 }
 
 @Composable
-internal fun SectionCard(title: String, modifier: Modifier = Modifier, expandBody: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+internal fun SectionCard(title: String, modifier: Modifier = Modifier, flush: Boolean = false, edit: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Card(modifier = modifier, shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.fillMaxWidth().then(if (expandBody) Modifier.fillMaxHeight() else Modifier)) {
-            Row(Modifier.fillMaxWidth().background(LocalCardHeaderColor.current).padding(horizontal = 22.dp, vertical = 16.dp),
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().background(LocalCardHeaderColor.current).padding(start = 22.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(title, Modifier.weight(1f).padding(vertical=16.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                if(edit != null) IconButton(onClick=edit) { Icon(Icons.Default.Edit, LocalLanguage.current["编辑"],tint=MaterialTheme.colorScheme.onPrimaryContainer) }
 
             }
-            Column(Modifier.fillMaxWidth().then(if (expandBody) Modifier.weight(1f) else Modifier).padding(22.dp), content = content)
+            Column(Modifier.fillMaxWidth().padding(if(flush) 0.dp else 22.dp), content = content)
         }
     }
 }
