@@ -37,7 +37,9 @@ jobs:
           code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" "$RUNNER_TEMP/version")
           name=$(sed -n "s/^package: .*versionName='\([0-9.]*\)'.*/\1/p" "$RUNNER_TEMP/version")
           [[ "$code" =~ ^[0-9]+$ && "$name" =~ ^[0-9]+\.[0-9]+$ ]]
-          echo "RELEASE_NAME=${name%.*}.$((${name#*.}+1))" >> "$GITHUB_ENV"
+          version="${name%.*}.$((${name#*.}+1))"
+          if [[ "${name%.*}" == 2 ]]; then version=3.0; fi
+          echo "RELEASE_NAME=$version" >> "$GITHUB_ENV"
           echo "RELEASE_CODE=$((code+1))" >> "$GITHUB_ENV"
       - run: gradle testDebugUnitTest assembleRelease
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -121,6 +123,7 @@ jobs:
           code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" "$RUNNER_TEMP/old")
           name=$(sed -n "s/^package: .*versionName='\([0-9.]*\)'.*/\1/p" "$RUNNER_TEMP/old")
           version="${name%.*}.$((${name#*.}+1))"
+          if [[ "${name%.*}" == 2 ]]; then version=3.0; fi
           grep -F "versionCode='$((code+1))' versionName='$version'" "$RUNNER_TEMP/new"
           sha256sum "$apk" > SHA256SUMS
           stat -c%s "$apk"

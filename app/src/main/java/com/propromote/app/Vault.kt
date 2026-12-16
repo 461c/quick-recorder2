@@ -37,6 +37,10 @@ internal class Vault(private val key:SecretKey) {
             generator.init(spec)
             return Vault(generator.generateKey())
         }
+        fun sealAlias(slot:Int,text:String):String=android.util.Base64.encodeToString(
+            wrapping(true).seal("shortcut/$slot",text.toByteArray()),android.util.Base64.NO_WRAP)
+        fun openAlias(slot:Int,blob:String):String=String(
+            wrapping(false).open("shortcut/$slot",android.util.Base64.decode(blob,android.util.Base64.NO_WRAP)),Charsets.UTF_8)
         fun newWrappedKey():ByteArray {
             val bytes=ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
             return try { wrapping(true).seal("records-key-v1",bytes) } finally { bytes.fill(0) }

@@ -189,8 +189,8 @@ private fun pickTime(context:Context,theme:Int,e:Entry,save:(Entry)->Unit) {
         TimePickerDialog(context,theme,{ _,hour,minute ->
             val time=LocalDate.of(year,month+1,day).atTime(hour,minute).atZone(t.zone)
             save(e.copy(time=time.toInstant().toEpochMilli()))
-        },t.hour,t.minute,android.text.format.DateFormat.is24HourFormat(context)).apply { if(context.getSharedPreferences("settings",Context.MODE_PRIVATE).getBoolean("block_capture",true)) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }.show()
-    },t.year,t.monthValue-1,t.dayOfMonth).apply { if(context.getSharedPreferences("settings",Context.MODE_PRIVATE).getBoolean("block_capture",true)) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }.show()
+        },t.hour,t.minute,android.text.format.DateFormat.is24HourFormat(context)).apply { if(context.getSharedPreferences("settings",Context.MODE_PRIVATE).getBoolean("block_capture",false)) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }.show()
+    },t.year,t.monthValue-1,t.dayOfMonth).apply { if(context.getSharedPreferences("settings",Context.MODE_PRIVATE).getBoolean("block_capture",false)) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }.show()
 }
 
 @Composable

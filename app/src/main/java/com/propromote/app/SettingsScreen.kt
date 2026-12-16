@@ -311,7 +311,7 @@ internal fun PrivacyScreen(host:MainActivity,back:()->Unit) {
     val settings=remember { host.getSharedPreferences("settings",android.content.Context.MODE_PRIVATE) }
     SettingsPage(lang["隐私安全"],back) {
         @Composable fun Toggle(key:String,label:String,icon:ImageVector) {
-            var checked by remember(key) { mutableStateOf(settings.getBoolean(key,true)) }
+            var checked by remember(key) { mutableStateOf(settings.getBoolean(key,false)) }
             PreferenceRow(icon,lang[label],checked=checked,change={
                 checked=it
                 settings.edit().putBoolean(key,it).apply()

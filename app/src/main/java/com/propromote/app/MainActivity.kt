@@ -45,11 +45,11 @@ internal data class PickedFile(val uri:android.net.Uri,val mode:Transfer)
 
 class MainActivity : ComponentActivity() {
     private val settings by lazy { getSharedPreferences("settings",MODE_PRIVATE) }
-    private fun lockEnabled()=settings.getBoolean("app_lock",true)
+    private fun lockEnabled()=settings.getBoolean("app_lock",false)
     internal fun applyPrivacy() {
         val flag=android.view.WindowManager.LayoutParams.FLAG_SECURE
-        if(settings.getBoolean("block_capture",true)) window.addFlags(flag) else window.clearFlags(flag)
-        val hide=settings.getBoolean("hide_preview",true)
+        if(settings.getBoolean("block_capture",false)) window.addFlags(flag) else window.clearFlags(flag)
+        val hide=settings.getBoolean("hide_preview",false)
         if(Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(!hide)
         else getSystemService(android.app.ActivityManager::class.java)?.appTasks?.firstOrNull()?.setExcludeFromRecents(hide)
     }
@@ -79,12 +79,12 @@ class MainActivity : ComponentActivity() {
         selected(it,Transfer.IMPORT)
     }
     private fun selected(uri:android.net.Uri?,mode:Transfer) {
-        unlocked=false
+        if(lockEnabled()) unlocked=false
         choosing=false
         picked=uri?.takeIf { it.scheme=="content" }?.let { PickedFile(it,mode) }
     }
     internal fun choose(mode:Transfer) {
-        unlocked=false
+        if(lockEnabled()) unlocked=false
         choosing=true
         when(mode) {
             Transfer.EXPORT -> export.launch("QuickRecorder.zip")
@@ -223,8 +223,17 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
         }
     }
     LaunchedEffect(db,queue) {
-        tileRevision.collect {
-            if(it>0) queue.trySend { entries=withContext(Dispatchers.IO) { db.entries() } }
+        pendingShortcut.collect { target ->
+            if(target>0) queue.trySend {
+                if(pendingShortcut.value==target) {
+                    val fresh=withContext(Dispatchers.IO) { db.entries() }
+                    entries=fresh
+                    if(pendingShortcut.compareAndSet(target,0L) && fresh.any { it.id==target }) {
+                        snackbar.currentSnackbarData?.dismiss()
+                        entryId=target
+                    }
+                }
+            }
         }
     }
     LaunchedEffect(Unit) {
@@ -350,14 +359,14 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     page==Page.ENTRY -> {
                         val initial = remember { entry }
                         val current = entry ?: initial ?: return@AnimatedContent
-                        Detail(current,projects.first { it.id==current.project },pickerTheme(themeColor,dark),db,host,::back) { changed ->
+                        key(current.id) { Detail(current,projects.first { it.id==current.project },pickerTheme(themeColor,dark),db,host,::back) { changed ->
                             if(changed==null) entryId=0L
                             queue.trySend {
                                 withContext(Dispatchers.IO) { if(changed==null) db.delete(current) else db.update(changed) }
                                 entries=entries.mapNotNull { if(it.id==current.id) changed else it }
                                     .sortedWith(compareByDescending<Entry> { it.time }.thenByDescending { it.id })
                             }
-                        }
+                        } }
                     }
                     page==Page.DAY -> {
                         val initialDay=remember { day } ?: return@AnimatedContent
@@ -489,10 +498,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                                         val e=withContext(Dispatchers.IO) { db.record(p.id,tappedAt) }
                                         entries=(listOf(e)+entries).sortedByDescending { it.time }
                                         success()
-                                        snackbar.currentSnackbarData?.dismiss()
-                                        scope.launch {
-                                            if(snackbar.showSnackbar(lang["已记录"],lang["查看"],duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed && entries.any { it.id==e.id }) open(e)
-                                        }
+                                        open(e)
                                     }
                                 }
                             }

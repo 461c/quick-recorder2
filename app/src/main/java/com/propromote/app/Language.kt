@@ -18,6 +18,12 @@ internal enum class UiLanguage(val tag: String, val label: String) {
 }
 
 private val translations = mapOf(
+    "概览和日历只显示汇总。" to Pair("概覽與日曆只顯示彙總。","Overview and calendar show totals only."),
+    "名称显示方式" to Pair("名稱顯示方式","Shortcut labels"),
+    "仅 Emoji" to Pair("僅 Emoji","Emoji only"),
+    "隐藏名称" to Pair("隱藏名稱","Hide names"),
+    "自定义别名" to Pair("自訂別名","Custom alias"),
+    "锁屏时隐藏项目名称" to Pair("鎖定時隱藏專案名稱","Hide labels on lock screen"),
     "导出 ZIP" to Pair("匯出 ZIP","Export ZIP"),
     "导入 ZIP" to Pair("匯入 ZIP","Import ZIP"),
     "导出内容" to Pair("匯出內容","Contents"),

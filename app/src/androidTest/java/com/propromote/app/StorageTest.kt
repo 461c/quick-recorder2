@@ -6,6 +6,21 @@ import org.junit.Assert.*
 import java.io.ByteArrayOutputStream
 
 class StorageTest {
+    @Test fun shortcutLabelsAndMasking() {
+        val lang=UiLanguage.SIMPLIFIED
+        val project=Project(1,"晨跑",emptyList(),"🏃")
+        fun label(mode:ShortcutMode,mask:Boolean=false)=shortcutName(2,lang,mode,project,"训练",mask)
+        assertEquals("🏃 晨跑",label(ShortcutMode.PROJECT))
+        assertEquals("🏃",label(ShortcutMode.EMOJI))
+        assertEquals("瞬记 2",label(ShortcutMode.HIDDEN))
+        assertEquals("训练",label(ShortcutMode.ALIAS))
+        for(mode in ShortcutMode.entries) assertEquals("瞬记 2",label(mode,true))
+        assertEquals("瞬记",shortcutName(0,lang,ShortcutMode.ALIAS,project," ",false))
+        val encrypted=Vault.sealAlias(2,"训练")
+        assertEquals("训练",Vault.openAlias(2,encrypted))
+        assertThrows(Exception::class.java) { Vault.openAlias(3,encrypted) }
+    }
+
     @Test fun defaultsReorderAndPixels() {
         assertEquals(fieldKey("",Kind.SINGLE),fieldKey("  ",Kind.MULTI))
         val defaults=listOf(Kind.TEXT,Kind.PHOTO,Kind.STARS,Kind.SINGLE).map { fieldKey("",it) }

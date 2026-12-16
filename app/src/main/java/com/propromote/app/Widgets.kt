@@ -26,14 +26,42 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.Executors
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.*
 
-private const val RECORD="com.quickrecorder2.app.WIDGET_RECORD"
 private const val PROJECT="widget_project"
 private fun Context.widgetPrefs()=getSharedPreferences("settings",Context.MODE_PRIVATE)
-private fun Context.widgetProject()=widgetPrefs().getLong(PROJECT,0L)
+internal fun Context.widgetProject()=widgetPrefs().getLong(PROJECT,0L)
 internal fun Context.clearWidgetProject(id:Long) {
     if(widgetProject()==id) widgetPrefs().edit().remove(PROJECT).apply()
+}
+
+// A direct activity PendingIntent keeps a widget tap user-initiated on Android 12+.
+// This private entry point is never reachable via the exported launcher activity.
+class WidgetCaptureActivity:android.app.Activity() {
+    override fun onCreate(state:android.os.Bundle?) {
+        super.onCreate(state)
+        val app=applicationContext
+        val id=intent.getLongExtra(PROJECT,0L)
+        val guard=app.getSystemService(KeyguardManager::class.java)
+        if(state!=null || id<=0 || id!=app.widgetProject() || guard==null ||
+            guard.isDeviceLocked || guard.isKeyguardLocked) {
+            finish()
+            return
+        }
+        val time=System.currentTimeMillis()
+        CoroutineScope(Dispatchers.Main.immediate).launch {
+            try {
+                val saved=withContext(Dispatchers.IO) {
+                    runCatching { Records(app).use { it.record(id,time) } }.getOrNull()
+                }
+                if(saved!=null) {
+                    pendingShortcut.value=saved.id
+                    refreshWidgets(app)
+                    startActivity(app.detailIntent())
+                } else Toast.makeText(app,app.language()["保存失败"],Toast.LENGTH_SHORT).show()
+            } finally { finish() }
+        }
+    }
 }
 
 class QuickWidget:RecorderWidget()
@@ -49,19 +77,6 @@ abstract class RecorderWidget:AppWidgetProvider() {
         val result=goAsync()
         worker.execute {
             try {
-                if(intent.action==RECORD && this is QuickWidget) {
-                    val guard=app.getSystemService(KeyguardManager::class.java)
-                    val id=app.widgetProject()
-                    if(guard==null || guard.isDeviceLocked || guard.isKeyguardLocked || id<=0 || id!=intent.getLongExtra(PROJECT,0)) return@execute
-                    val ok=runCatching {
-                        Records(app).use { it.record(id,System.currentTimeMillis()) }
-                    }.isSuccess
-                    if(ok) tileRevision.update { it+1 }
-                    val lang=app.language()
-                    app.mainExecutor.execute {
-                        Toast.makeText(app,lang[if(ok) "已记录" else "保存失败"],Toast.LENGTH_SHORT).show()
-                    }
-                }
                 renderWidgets(app)
             } finally { result.finish() }
         }
@@ -93,10 +108,14 @@ private fun renderWidgets(context:Context) {
             views.setOnClickPendingIntent(R.id.widget_root,open)
             when(group) {
                 0 -> {
-                    views.setTextViewText(R.id.widget_title,lang[if(project==0L) "未绑定" else "瞬记"])
+                    val owner=if(project==0L) null else Records(context).use { it.projects().find { p -> p.id==project } }
+                    val name=if(owner==null) lang["未绑定"] else shortcutName(0,lang,context.shortcutMode(),
+                        owner,context.shortcutAlias(0),false)
+                    views.setTextViewText(R.id.widget_title,name)
                     if(project!=0L) {
-                        val tap=Intent(context,QuickWidget::class.java).setAction(RECORD).putExtra(PROJECT,project)
-                        views.setOnClickPendingIntent(R.id.widget_root,PendingIntent.getBroadcast(context,1,tap,
+                        val tap=Intent(context,WidgetCaptureActivity::class.java).putExtra(PROJECT,project)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                        views.setOnClickPendingIntent(R.id.widget_root,PendingIntent.getActivity(context,1,tap,
                             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                     }
                 }
@@ -140,6 +159,7 @@ internal fun WidgetSettings(projects:List<Project>,back:()->Unit) {
     val icons=listOf(Icons.Default.AddCircleOutline,Icons.Default.Today,Icons.Default.CalendarMonth)
     var page by rememberSaveable { mutableIntStateOf(0) }
     SettingsPage(lang["快捷方式"],back) {
+        ShortcutNames()
         PreferenceChoice(listOf(lang["小组件"],lang["控制中心"]),page) { page=it }
         Crossfade(targetState=page,label="快捷方式") { indexPage ->
             if(indexPage==1) TileSettings(projects)
@@ -149,7 +169,7 @@ internal fun WidgetSettings(projects:List<Project>,back:()->Unit) {
                     PreferenceRow(Icons.Default.Bolt,lang["快速记录"],linked?.let { it.emoji+"  "+it.name } ?: lang["选择项目"],
                         action={choosing=true}) { Icon(Icons.Default.ChevronRight,null) }
                 }
-                PreferenceGroup(lang["添加到桌面"],lang["桌面只显示汇总，不显示项目名称和内容。"]) {
+                PreferenceGroup(lang["添加到桌面"],lang["概览和日历只显示汇总。"]) {
                     titles.forEachIndexed { index,title ->
                         PreferenceRow(icons[index],lang[title],lang[listOf("点加号记录一次","查看今天的记录次数","查看本月记录分布")[index]]) {
                             FilledTonalIconButton(enabled=index!=0 || linked!=null,onClick={

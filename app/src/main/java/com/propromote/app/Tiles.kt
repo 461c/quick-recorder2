@@ -19,14 +19,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
+import android.content.Intent
+import android.app.PendingIntent
 
-// All three services share the app process. Refresh open screens after a committed tap.
-internal val tileRevision = MutableStateFlow(0L)
+// Only a committed record in this process can request navigation.
+internal val pendingShortcut = MutableStateFlow(0L)
+internal fun Context.detailIntent()=Intent(this,MainActivity::class.java)
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 private val tileScope = CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
 private val components = listOf(RecorderTile1::class.java,RecorderTile2::class.java,RecorderTile3::class.java)
 private fun Context.bindings() = getSharedPreferences("quick_tiles",Context.MODE_PRIVATE)
-private fun Context.binding(slot:Int) = bindings().getLong("slot_$slot",0L)
+internal fun Context.binding(slot:Int) = bindings().getLong("slot_$slot",0L)
 internal fun Context.unbindProject(id:Long) {
     clearWidgetProject(id)
     val editor=bindings().edit()
@@ -44,16 +47,51 @@ class RecorderTile2: RecorderTile(2)
 class RecorderTile3: RecorderTile(3)
 
 abstract class RecorderTile(private val slot:Int):TileService() {
+    private var render:Job?=null
+    private val lockEvents=object:android.content.BroadcastReceiver() {
+        override fun onReceive(context:Context,intent:Intent) {
+            display(intent.action==Intent.ACTION_SCREEN_OFF)
+        }
+    }
     override fun onStartListening() {
         super.onStartListening()
+        androidx.core.content.ContextCompat.registerReceiver(this,lockEvents,android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_SCREEN_ON)
+        },androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        display(false)
+    }
+    override fun onStopListening() {
+        render?.cancel()
+        unregisterReceiver(lockEvents)
+        if(hideOnLock()) publish(null,true)
+        super.onStopListening()
+    }
+    private fun publish(project:Project?,locked:Boolean,alias:String="") {
         val bound=binding(slot)!=0L
         val lang=language()
+        val text=shortcutName(slot,lang,shortcutMode(),project,alias,locked && hideOnLock())
         qsTile?.apply {
-            label=lang["瞬记"]+" "+slot
-            contentDescription=label
-            if(Build.VERSION.SDK_INT>=29) subtitle=lang[if(bound) "记录一次" else "未绑定"]
+            label=text
+            contentDescription=text
+            subtitle=lang[if(bound) "记录一次" else "未绑定"]
             state=if(bound) Tile.STATE_INACTIVE else Tile.STATE_UNAVAILABLE
             updateTile()
+        }
+    }
+    private fun display(screenOff:Boolean) {
+        render?.cancel()
+        val id=binding(slot)
+        if(id==0L || ((screenOff || isLocked) && hideOnLock())) {
+            publish(null,true)
+            return
+        }
+        render=tileScope.launch {
+            val pair=withContext(Dispatchers.IO) {
+                runCatching { Records(applicationContext).use { it.projects().find { p->p.id==id } } to shortcutAlias(slot) }.getOrNull()
+            }
+            if(binding(slot)==id) publish(pair?.first,isLocked,pair?.second.orEmpty())
         }
     }
     override fun onClick() {
@@ -61,7 +99,7 @@ abstract class RecorderTile(private val slot:Int):TileService() {
         if(isLocked && requiresTileUnlock()) { unlockAndRun { recordUnlocked() }; return }
         recordUnlocked()
     }
-    private fun requiresTileUnlock()=getSharedPreferences("settings",Context.MODE_PRIVATE).getBoolean("tile_lock",true)
+    private fun requiresTileUnlock()=getSharedPreferences("settings",Context.MODE_PRIVATE).getBoolean("tile_lock",false)
     private fun recordUnlocked() {
         val context=applicationContext
         val guard=context.getSystemService(android.app.KeyguardManager::class.java) ?: return
@@ -75,14 +113,21 @@ abstract class RecorderTile(private val slot:Int):TileService() {
                 runCatching {
                     Records(context).use { db ->
                         db.record(id,now)
-                        true
                     }
                 }.getOrNull()
             }
-            if(saved==true) {
-                tileRevision.update { it+1 }
+            if(saved!=null) {
+                pendingShortcut.value=saved.id
                 refreshWidgets(context)
-                context.notice(lang["已记录"])
+                runCatching {
+                    val intent=context.detailIntent()
+                    if(Build.VERSION.SDK_INT>=34) startActivityAndCollapse(
+                        PendingIntent.getActivity(context,10+slot,intent,PendingIntent.FLAG_IMMUTABLE))
+                    else {
+                        @Suppress("DEPRECATION")
+                        startActivityAndCollapse(intent)
+                    }
+                }.onFailure { context.notice(lang["已记录"]) }
             } else context.notice(lang["保存失败"])
         }
     }
