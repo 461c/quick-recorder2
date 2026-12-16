@@ -7,7 +7,7 @@ import org.json.*
 import java.time.*
 
 data class Project(val id: Long, val name: String, val fields: List<String>, val emoji: String = "📝")
-data class Entry(val id: Long, val project: Long, val time: Long, val values: Map<String,String>, val favorite: Boolean = false) {
+data class Entry(val id: Long, val project: Long, val time: Long, val values: Map<String,String>) {
     fun local() = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
 }
 
@@ -41,7 +41,7 @@ class Records(context: Context): SQLiteOpenHelper(context,"records.db",null,2) {
         buildList {
             while(c.moveToNext()) {
                 val data = JSONObject(c.getString(3))
-                add(Entry(c.getLong(0),c.getLong(1),c.getLong(2),data.keys().asSequence().associateWith { data.getString(it) },c.getInt(4)!=0))
+                add(Entry(c.getLong(0),c.getLong(1),c.getLong(2),data.keys().asSequence().associateWith { data.getString(it) }))
             }
         }
     }
@@ -63,7 +63,7 @@ class Records(context: Context): SQLiteOpenHelper(context,"records.db",null,2) {
         return Entry(id,project,now,emptyMap())
     }
     fun update(e: Entry) {
-        writableDatabase.execSQL("UPDATE entries SET details=?,time=?,favorite=? WHERE id=?",arrayOf(JSONObject(e.values).toString(),e.time,if(e.favorite) 1 else 0,e.id))
+        writableDatabase.execSQL("UPDATE entries SET details=?,time=? WHERE id=?",arrayOf(JSONObject(e.values).toString(),e.time,e.id))
     }
     fun delete(e: Entry) {
         writableDatabase.delete("entries","id=?",arrayOf(e.id.toString()))
@@ -75,7 +75,7 @@ class Records(context: Context): SQLiteOpenHelper(context,"records.db",null,2) {
             .put("emoji",p.emoji).put("fields",JSONArray(p.fields)))
         val es = JSONArray()
         for(e in entries().asReversed()) es.put(JSONObject().put("project",e.project)
-            .put("time",e.time).put("favorite",e.favorite).put("values",JSONObject(e.values)))
+            .put("time",e.time).put("values",JSONObject(e.values)))
         return JSONObject().put("format","quick-recorder2/1").put("projects",ps).put("entries",es).toString()
     }
 
@@ -114,7 +114,6 @@ class Records(context: Context): SQLiteOpenHelper(context,"records.db",null,2) {
                     put("project",ids.getValue(obj.getLong("project")))
                     put("time",obj.getLong("time"))
                     put("details",data.toString())
-                    put("favorite",obj.getBoolean("favorite"))
                 })
             }
             db.setTransactionSuccessful()

@@ -1,0 +1,12 @@
+<resources>
+    <style name="PickerSystemLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@android:color/system_accent1_600</item>
+        <item name="android:colorPrimary">@android:color/system_accent1_600</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerSystemDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@android:color/system_accent1_200</item>
+        <item name="android:colorPrimary">@android:color/system_accent1_600</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+</resources>

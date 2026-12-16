@@ -38,6 +38,10 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
+private enum class Page(val depth:Int) {
+    ROOT(0), PROJECT(1), BACKUP(1), ENTRY(2)
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,7 +60,6 @@ private fun Recorder() {
     var lang by remember { mutableStateOf(UiLanguage.entries.firstOrNull { it.tag==prefs.getString("language","") } ?: UiLanguage.SIMPLIFIED) }
     var backup by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var favorites by rememberSaveable { mutableStateOf(false) }
     val db = remember { Records(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -100,11 +103,13 @@ private fun Recorder() {
     }
     BackHandler(subPage || tab!=0) { back() }
     fun open(e: Entry) { snackbar.currentSnackbarData?.dismiss(); entryId=e.id }
-    val selected = remember(entries,filter,favorites) {
-        entries.filter { (filter==0L || it.project==filter) && (!favorites || it.favorite) }
+    val selected = remember(entries,filter) {
+        entries.filter { (filter==0L || it.project==filter) }
     }
-    val counts = remember(entries,today) { entries.filter { it.local().toLocalDate() == today }.groupingBy { it.project }.eachCount() }
-    val trend = remember(selected,today) { week(selected.map { it.local().toLocalDate() },today) }
+    val todayCount = remember(entries,today) { entries.count { it.local().toLocalDate()==today } }
+    val days = remember(selected) { selected.map { it.local().toLocalDate() } }
+    val trend = remember(days,today) { week(days,today) }
+    val annual = remember(days) { spansOverTwoYears(days) }
     val blank = Project(0,"",listOf(lang["备忘录"],lang["视频链接"]))
     val dark = when (themeMode) { "深色" -> true; "浅色" -> false; else -> isSystemInDarkTheme() }
     val config = androidx.compose.ui.platform.LocalConfiguration.current
@@ -133,25 +138,57 @@ private fun Recorder() {
                 val lists = listOf(rememberLazyListState(),rememberLazyListState(),rememberLazyListState())
 
                 val settingsScroll = rememberScrollState()
+                val pageState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                val destination = when {
+                    entry!=null -> Page.ENTRY
+                    project!=null -> Page.PROJECT
+                    backup -> Page.BACKUP
+                    else -> Page.ROOT
+                }
+                val travel = with(LocalDensity.current) { 32.dp.roundToPx() }
+                if(!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else AnimatedContent(targetState=destination,modifier=Modifier.fillMaxSize(),
+                    contentAlignment=Alignment.TopStart,transitionSpec={
+                        val direction = targetState.depth.compareTo(initialState.depth)
+                        if(direction==0) {
+                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                        } else {
+                            // Material shared axis X. Fade through the surface, with no scaling.
+                            val distance = direction * travel
+                            val motion = CubicBezierEasing(.2f, 0f, 0f, 1f)
+                            val enter = slideInHorizontally(tween(300, easing = motion)) { distance } +
+                                fadeIn(tween(195, delayMillis = 90, easing = motion))
+                            val exit = slideOutHorizontally(tween(300, easing = motion)) { -distance } +
+                                fadeOut(tween(95, easing = CubicBezierEasing(.3f, 0f, 1f, 1f)))
+                            (enter togetherWith exit).using(null)
+                        }
+                    }, label = "页面切换"
+                ) { page ->
                 when {
-                    !ready -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    entry!=null -> key(entry.id) {
-                        Detail(entry,projects.first { it.id==entry.project },::back) { changed ->
+                    page==Page.ENTRY -> {
+                        val initial = remember { entry }
+                        val current = entry ?: initial ?: return@AnimatedContent
+                        Detail(current,projects.first { it.id==current.project },pickerTheme(themeColor,dark),::back) { changed ->
                             if(changed==null) entryId=0L
                             queue.trySend {
-                                withContext(Dispatchers.IO) { if(changed==null) db.delete(entry) else db.update(changed) }
-                                entries=entries.mapNotNull { if(it.id==entry.id) changed else it }
+                                withContext(Dispatchers.IO) { if(changed==null) db.delete(current) else db.update(changed) }
+                                entries=entries.mapNotNull { if(it.id==current.id) changed else it }
                                     .sortedWith(compareByDescending<Entry> { it.time }.thenByDescending { it.id })
                             }
                         }
                     }
-                    project!=null -> ProjectPage(project!!,projects,entries,::back,::open) { changed ->
+                    page==Page.PROJECT -> {
+                        val initial = remember { project } ?: return@AnimatedContent
+                        pageState.SaveableStateProvider("project-"+initial.id) {
+                        ProjectPage(initial,projects,entries,::back,::open) { changed ->
                         project=null
                         queue.trySend {
                             projects=withContext(Dispatchers.IO) { db.save(changed); db.projects() }
                         }
                     }
-                    backup -> BackupScreen(::back,busy) { uri, importing ->
+                        }
+                    }
+                    page==Page.BACKUP -> BackupScreen(::back,busy) { uri, importing ->
                         busy=true
                         queue.trySend {
                             try {
@@ -188,9 +225,9 @@ private fun Recorder() {
                             item {
                                 SectionCard(lang["今天"]+"  ·  "+today.format(DateTimeFormatter.ofPattern("MM / dd"))) {
                                     Row(verticalAlignment=Alignment.CenterVertically) {
-                                        Text(counts.values.sum().toString(),style=MaterialTheme.typography.displayMedium,color=colors.primary)
+                                        Text(todayCount.toString(),style=MaterialTheme.typography.displayMedium,color=colors.primary)
                                         Text("  "+lang["次记录"],Modifier.weight(1f))
-                                        FilledTonalButton(onClick={ project = blank }) { Icon(Icons.Default.Add,null); Text(lang["新项目"]) }
+                                        FilledTonalButton(onClick={ pageState.removeState("project-0"); project = blank }) { Icon(Icons.Default.Add,null); Text(lang["新项目"]) }
                                     }
                                     if (projects.isEmpty()) {
                                         Spacer(Modifier.height(14.dp))
@@ -202,7 +239,7 @@ private fun Recorder() {
                             items(projects.chunked(2)) { pair ->
                                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                                     pair.forEach { p ->
-                                        Surface(onClick={project=p},modifier=Modifier.weight(1f),shape=RoundedCornerShape(28.dp),color=colors.surfaceContainerLow) {
+                                        Surface(onClick={pageState.removeState("project-"+p.id); project=p},modifier=Modifier.weight(1f),shape=RoundedCornerShape(28.dp),color=colors.surfaceContainerLow) {
                                             Column(Modifier.padding(16.dp)) {
                                                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                                                     Text(p.emoji,Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium,maxLines=1)
@@ -220,7 +257,6 @@ private fun Recorder() {
                                                 }
                                                 Spacer(Modifier.height(14.dp))
                                                 Text(p.name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                                Text(lang["今天"]+"  "+(counts[p.id] ?: 0),color=colors.primary)
                                             }
                                         }
                                     }
@@ -235,10 +271,8 @@ private fun Recorder() {
                     } else {
                             item {
                                 LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    item { FilterChip(favorites,{favorites=!favorites},{Text(lang["我的收藏"])},
-                                        leadingIcon={Icon(Icons.Default.Favorite,null,Modifier.size(18.dp))}) }
                                     items(listOf(blank.copy(name=lang["全部"]))+projects) { p ->
-                                        FilterChip(filter==p.id,{ filter=p.id },{ Text(if(p.id==0L) p.name else p.emoji+" "+p.name) })
+                                        FilterChip(filter==p.id,{ filter=p.id },{ Text(p.name) })
                                     }
                                 }
                             }
@@ -258,6 +292,8 @@ private fun Recorder() {
                                 }
                             }
 
+                            item(key="months-$filter") { PeriodChart(days,today,false) }
+                            if(annual) item(key="years-$filter") { PeriodChart(days,today,true) }
                             if(selected.isEmpty()) item { Text(lang["这里还没有记录"],Modifier.padding(8.dp)) }
                             items(selected,key={ "entry"+it.id }) { e ->
                                 Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainerLow) {
@@ -266,6 +302,7 @@ private fun Recorder() {
                             }
                     }
                     }
+                }
                 }
                 if(!subPage) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(30.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (dark) .48f else .22f), spotColor = Color.Black.copy(alpha = if (dark) .48f else .22f))) {
                     Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {

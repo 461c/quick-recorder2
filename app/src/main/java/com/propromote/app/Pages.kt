@@ -55,9 +55,7 @@ internal fun EntryRow(e: Entry, projects: List<Project>, open: () -> Unit) {
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
             Text(p.name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
             Text(e.local().format(DateTimeFormatter.ofPattern("yyyy-MM-dd  HH:mm:ss")),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
-            if(e.values.isNotEmpty()) Text(e.values.values.joinToString(" · "),maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.bodyMedium)
         }
-        if(e.favorite) Icon(Icons.Default.Favorite,null,tint=colors.primary,modifier=Modifier.size(18.dp))
         Icon(Icons.Default.ChevronRight,null,tint=colors.onSurfaceVariant)
     }
 }
@@ -80,7 +78,7 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
     val duplicate=projects.any { it.id!=p.id && it.name==name.trim() }
     val rows=remember(entries,p.id) { entries.filter { it.project==p.id } }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp,22.dp,20.dp,64.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        item { Header(if(p.id==0L) lang["新项目"] else p.emoji+" "+p.name,back) }
+        item { Header(if(p.id==0L) lang["新项目"] else p.name,back) }
         item {
             SectionCard(lang["项目设置"]) {
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -107,10 +105,10 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
     }
 }
 
-private fun pickTime(context:Context,e:Entry,save:(Entry)->Unit) {
+private fun pickTime(context:Context,theme:Int,e:Entry,save:(Entry)->Unit) {
     val t=e.local()
-    DatePickerDialog(context,{ _,year,month,day ->
-        TimePickerDialog(context,{ _,hour,minute ->
+    DatePickerDialog(context,theme,{ _,year,month,day ->
+        TimePickerDialog(context,theme,{ _,hour,minute ->
             val time=LocalDate.of(year,month+1,day).atTime(hour,minute,t.second).atZone(t.zone)
             save(e.copy(time=time.toInstant().toEpochMilli()))
         },t.hour,t.minute,android.text.format.DateFormat.is24HourFormat(context)).show()
@@ -118,7 +116,7 @@ private fun pickTime(context:Context,e:Entry,save:(Entry)->Unit) {
 }
 
 @Composable
-internal fun Detail(e:Entry,p:Project,back:()->Unit,save:(Entry?)->Unit) {
+internal fun Detail(e:Entry,p:Project,theme:Int,back:()->Unit,save:(Entry?)->Unit) {
     val lang=LocalLanguage.current
     val context=LocalContext.current
     val colors=MaterialTheme.colorScheme
@@ -128,15 +126,12 @@ internal fun Detail(e:Entry,p:Project,back:()->Unit,save:(Entry?)->Unit) {
     val locale=Locale.forLanguageTag(lang.tag)
     val date=t.format(DateTimeFormatter.ofPattern(if(lang==UiLanguage.ENGLISH) "EEE, MMM d, yyyy" else "yyyy 年 M 月 d 日  EEEE",locale))
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
-        Header(p.emoji+" "+p.name,back) {
-            IconButton(onClick={save(e.copy(favorite=!e.favorite))}) {
-                Icon(if(e.favorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,lang[if(e.favorite) "取消收藏" else "收藏"],tint=colors.primary)
-            }
+        Header(p.name,back) {
             IconButton(onClick={deleting=true}) { Icon(Icons.Default.DeleteOutline,lang["删除"]) }
         }
         LazyColumn(verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(top=14.dp,bottom=64.dp)) {
             item {
-                SectionCard(lang["时间"],edit={pickTime(context,e,save)}) {
+                SectionCard(lang["时间"],edit={pickTime(context,theme,e,save)}) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment=Alignment.Bottom) {
@@ -194,4 +189,18 @@ private fun ClockFace(hour:Int,minute:Int) {
         drawLine(ink,center,tip(minute/60.0,.65f),2.dp.toPx(),androidx.compose.ui.graphics.StrokeCap.Round)
         drawCircle(ink,2.5.dp.toPx())
     }
+}
+
+internal fun pickerTheme(color:String,dark:Boolean):Int = when(color) {
+    "紫色" -> if(dark) R.style.PickerPurpleDark else R.style.PickerPurpleLight
+    "蓝色" -> if(dark) R.style.PickerBlueDark else R.style.PickerBlueLight
+    "绿色" -> if(dark) R.style.PickerGreenDark else R.style.PickerGreenLight
+    "红色" -> if(dark) R.style.PickerRedDark else R.style.PickerRedLight
+    "粉色" -> if(dark) R.style.PickerPinkDark else R.style.PickerPinkLight
+    "青色" -> if(dark) R.style.PickerTealDark else R.style.PickerTealLight
+    "靛色" -> if(dark) R.style.PickerIndigoDark else R.style.PickerIndigoLight
+    "棕色" -> if(dark) R.style.PickerBrownDark else R.style.PickerBrownLight
+    "橙色" -> if(dark) R.style.PickerOrangeDark else R.style.PickerOrangeLight
+    "系统" -> if(dark) R.style.PickerSystemDark else R.style.PickerSystemLight
+    else -> if(dark) R.style.PickerPurpleDark else R.style.PickerPurpleLight
 }

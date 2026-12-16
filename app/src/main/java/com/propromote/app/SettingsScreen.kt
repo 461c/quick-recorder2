@@ -74,7 +74,7 @@ internal fun SettingsScreen(openBackup: () -> Unit,scroll: ScrollState,themeColo
             modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    SettingsHeading(Icons.Default.Folder, lang["历史备份"], lang["导入或导出历史记录和收藏"])
+                    SettingsHeading(Icons.Default.Folder, lang["历史备份"], lang["导入或导出历史记录"])
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -111,7 +111,7 @@ internal fun BackupScreen(back: () -> Unit, busy: Boolean, backup: (Uri,Boolean)
             Text(lang["历史备份"], style = MaterialTheme.typography.headlineSmall)
         }
         SettingsBlock {
-            SettingsHeading(Icons.Default.FileUpload, lang["导出历史"], lang["保存项目、记录、自定义字段和收藏"])
+            SettingsHeading(Icons.Default.FileUpload, lang["导出历史"], lang["保存项目、记录、自定义字段"])
             Text(lang["导出的 JSON 文件为明文，请妥善保管。"], style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             FilledTonalButton(onClick = { export.launch("QuickRecorder.json") },

@@ -18,6 +18,10 @@ internal enum class UiLanguage(val tag: String, val label: String) {
 }
 
 private val translations = mapOf(
+    "按月" to Pair("按月","Monthly"),
+    "按年" to Pair("按年","Yearly"),
+    "上一段" to Pair("上一段","Previous period"),
+    "下一段" to Pair("下一段","Next period"),
     "系统" to Pair("系統", "System"),
     "跟随系统" to Pair("跟隨系統", "System"),
     "深色" to Pair("深色", "Dark"),
@@ -40,7 +44,7 @@ private val translations = mapOf(
     "系统颜色" to Pair("系統顏色", "System colors"),
     "显示模式" to Pair("顯示模式", "Display mode"),
     "历史备份" to Pair("歷史備份", "History backup"),
-    "导入或导出历史记录和收藏" to Pair("匯入或匯出歷史紀錄和收藏", "Import or export history and favorites"),
+    "导入或导出历史记录" to Pair("匯入或匯出歷史紀錄", "Import or export history"),
     "项目仓库" to Pair("專案儲存庫", "Project repository"),
     "返回设置" to Pair("返回設定", "Back to settings"),
     "删除" to Pair("刪除", "Delete"),
@@ -53,11 +57,9 @@ private val translations = mapOf(
     "导入" to Pair("匯入", "Import"),
     "这里还没有记录" to Pair("這裡還沒有紀錄", "No history yet"),
     "返回" to Pair("返回", "Back"),
-    "取消收藏" to Pair("取消收藏", "Remove from favorites"),
-    "收藏" to Pair("收藏", "Add to favorites"),
     "取消" to Pair("取消", "Cancel"),
     "语言" to Pair("語言", "Language"),
-    "保存项目、记录、自定义字段和收藏" to Pair("儲存專案、紀錄、自訂欄位和收藏", "Save projects, entries, custom fields and favorites"),
+    "保存项目、记录、自定义字段" to Pair("儲存專案、紀錄、自訂欄位", "Save projects, entries and custom fields"),
     "时间" to Pair("時間", "Time"),
     "编辑" to Pair("編輯", "Edit"),
     "瞬记" to Pair("瞬記", "Quick Recorder"),
@@ -90,5 +92,4 @@ private val translations = mapOf(
     "无法打开链接" to Pair("無法開啟連結", "Unable to open link"),
     "打开链接" to Pair("開啟連結", "Open link"),
     "删除这条记录？" to Pair("刪除這筆紀錄？", "Delete this entry?"),
-    "我的收藏" to Pair("我的收藏", "Favorites"),
 )

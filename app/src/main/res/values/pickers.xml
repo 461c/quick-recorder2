@@ -1,0 +1,102 @@
+<resources>
+    <style name="PickerPurpleLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#6750A4</item>
+        <item name="android:colorPrimary">#6750A4</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerPurpleDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#EADDFF</item>
+        <item name="android:colorPrimary">#6750A4</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerBlueLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#315DA8</item>
+        <item name="android:colorPrimary">#315DA8</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerBlueDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#D9E2FF</item>
+        <item name="android:colorPrimary">#315DA8</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerGreenLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#386A40</item>
+        <item name="android:colorPrimary">#386A40</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerGreenDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#B9F0BD</item>
+        <item name="android:colorPrimary">#386A40</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerRedLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#AD3940</item>
+        <item name="android:colorPrimary">#AD3940</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerRedDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFDAD9</item>
+        <item name="android:colorPrimary">#AD3940</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerPinkLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#98446B</item>
+        <item name="android:colorPrimary">#98446B</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerPinkDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFD8E7</item>
+        <item name="android:colorPrimary">#98446B</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerTealLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#006A6A</item>
+        <item name="android:colorPrimary">#006A6A</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerTealDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#6FF7F4</item>
+        <item name="android:colorPrimary">#006A6A</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerIndigoLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#4A55A8</item>
+        <item name="android:colorPrimary">#4A55A8</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerIndigoDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#DFE0FF</item>
+        <item name="android:colorPrimary">#4A55A8</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerBrownLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#79563E</item>
+        <item name="android:colorPrimary">#79563E</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerBrownDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFDBCD</item>
+        <item name="android:colorPrimary">#79563E</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerOrangeLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#8D4D20</item>
+        <item name="android:colorPrimary">#8D4D20</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerOrangeDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFDBC4</item>
+        <item name="android:colorPrimary">#8D4D20</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerSystemLight" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#6750A4</item>
+        <item name="android:colorPrimary">#6750A4</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+    <style name="PickerSystemDark" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#EADDFF</item>
+        <item name="android:colorPrimary">#6750A4</item>
+        <item name="android:colorControlActivated">?android:attr/colorAccent</item>
+    </style>
+</resources>
