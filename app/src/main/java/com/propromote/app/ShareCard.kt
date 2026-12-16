@@ -19,14 +19,20 @@ internal fun ringSweeps(counts:List<Int>):List<Float> {
     return counts.map { if(total==0) 0f else 360f*it/total }
 }
 
+internal fun projectShares(rows:List<Entry>,projects:List<Project>):Map<Long,Int>? {
+    val counts=rows.groupingBy { it.project }.eachCount()
+    if(counts.size<2) return null
+    val ids=projects.mapTo(mutableSetOf()) { it.id }
+    return counts.filterKeys { it in ids }.takeIf { it.size>=2 }
+}
+
 @Composable
-internal fun ShareCard(rows:List<Entry>,projects:List<Project>) {
+internal fun ShareCard(shares:Map<Long,Int>,projects:List<Project>) {
     val lang=LocalLanguage.current
     val colors=MaterialTheme.colorScheme
-    val totals=remember(rows) { rows.groupingBy { it.project }.eachCount() }
-    val owners=remember(totals,projects) { projects.filter { it.id in totals } }
-    if(owners.isEmpty()) return
-    val counts=owners.map { totals.getValue(it.id) }
+    val owners=remember(shares,projects) { projects.filter { it.id in shares } }
+    if(owners.size<2) return
+    val counts=owners.map { shares.getValue(it.id) }
     val sweeps=remember(counts) { ringSweeps(counts) }
     val dark=colors.surface.luminance()<.45f
     val palette=owners.map { p ->
@@ -40,7 +46,7 @@ internal fun ShareCard(rows:List<Entry>,projects:List<Project>) {
                 val radius=r*.75f
                 var angle=-90f
                 sweeps.forEachIndexed { i,sweep ->
-                    val gap=if(sweeps.size==1) 0f else min(2f,sweep*.15f)
+                    val gap=min(2f,sweep*.15f)
                     drawArc(palette[i],angle+gap/2,sweep-gap,false,
                         center-androidx.compose.ui.geometry.Offset(radius,radius),
                         androidx.compose.ui.geometry.Size(radius*2,radius*2),style=Stroke(r*.39f))

@@ -276,6 +276,9 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
         entries.filter { (filter==0L || it.project==filter) }
     }
     val todayCount = remember(entries,today) { entries.count { it.local().toLocalDate()==today } }
+    val shares=remember(selected,projects,filter,tab) {
+        if(tab==1 && filter==0L) projectShares(selected,projects) else null
+    }
     val days = remember(selected) { selected.map { it.local().toLocalDate() } }
     val annual = remember(days) { spansOverTwoYears(days) }
     val blank = Project(0,"",emptyList())
@@ -506,7 +509,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                                     }
                                 }
                             }
-                            if(filter==0L && selected.isNotEmpty()) spacedItem(key="share") { ShareCard(selected,projects) }
+                            if(shares!=null) spacedItem(key="share") { ShareCard(shares,projects) }
                             spacedItem(key="calendar-$filter") { ActivityCalendar(days,today) { openRange(it,0) } }
                             spacedItem(key="months-$filter") { PeriodChart(days,today,false) { openRange(it,1) } }
                             if(annual) spacedItem(key="years-$filter") { PeriodChart(days,today,true) { openRange(it,2) } }

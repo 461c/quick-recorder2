@@ -309,13 +309,13 @@ internal fun DayPage(date:LocalDate,unit:Int,entries:List<Entry>,projects:List<P
     val pattern=if(lang==UiLanguage.ENGLISH) listOf("MMM d, yyyy","MMMM yyyy","yyyy") else listOf("yyyy年M月d日","yyyy年M月","yyyy年")
     val format=DateTimeFormatter.ofPattern(pattern[unit],Locale.forLanguageTag(lang.tag))
     val rows=remember(date,unit,entries) { entriesInRange(date,unit,entries) }
-    val showShare=remember(rows,unit) { rows.isNotEmpty() && (unit!=0 || rows.any { it.project!=rows.first().project }) }
+    val shares=remember(rows,projects) { projectShares(rows,projects) }
     Column(Modifier.fillMaxSize().statusBarsPadding().padding(top=8.dp)) {
         val scroll=rememberLazyListState()
         Header(date.format(format),back,scroll.canScrollBackward)
         LazyColumn(Modifier.fillMaxSize().padding(horizontal=20.dp),state=scroll,contentPadding=PaddingValues(top=14.dp,bottom=116.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            if(showShare) item { ShareCard(rows,projects) }
+            if(shares!=null) item { ShareCard(shares,projects) }
             if(rows.isEmpty()) item {
                 Text(lang["这里还没有记录"],Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
             }

@@ -6,10 +6,20 @@ import org.junit.Assert.*
 import java.io.ByteArrayOutputStream
 
 class StorageTest {
+    @Test fun ringRequiresTwoProjectsWithEntriesInScope() {
+        val projects=listOf(Project(1,"A",emptyList()),Project(2,"B",emptyList()))
+        val first=Entry(1,1,0,emptyMap())
+        val second=first.copy(id=2,project=2)
+        assertNull(projectShares(emptyList(),projects))
+        assertNull(projectShares(listOf(first),projects))
+        assertNull(projectShares(listOf(first,first.copy(id=3)),projects))
+        assertNull(projectShares(listOf(first,second),projects.take(1)))
+        assertEquals(mapOf(1L to 2,2L to 1),projectShares(listOf(first,first.copy(id=3),second),projects))
+    }
+
     @Test fun sharesAndCalendarBoundaries() {
         val counts=listOf(1,2,1)
         assertEquals(listOf(90f,180f,90f),ringSweeps(counts))
-        assertEquals(listOf(360f),ringSweeps(listOf(1)))
         val jan=java.time.LocalDate.of(2024,1,1)
         fun record(day:java.time.LocalDate,id:Long)=Entry(id,1L,
             day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),emptyMap())
