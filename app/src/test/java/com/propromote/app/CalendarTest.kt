@@ -5,6 +5,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CalendarTest {
+    @Test fun stopAtFirstMonthEvenAcrossYearBoundary() {
+        val first=YearMonth.of(2025,12)
+        val days=listOf(first.atDay(1),first.plusMonths(3).atDay(2))
+        assertFalse(hasEarlierMonth(emptyList(),first))
+        assertFalse(hasEarlierMonth(days,first))
+        assertTrue(hasEarlierMonth(days,first.plusMonths(1)))
+        assertTrue(hasEarlierMonth(days,first.plusMonths(3)))
+    }
+    @Test fun swipeRespectsBoundsAndThreshold() {
+        assertEquals(0,rangeStep(100f,40f,false,true))
+        assertEquals(0,rangeStep(-100f,40f,true,false))
+        assertEquals(0,rangeStep(15f,40f,true,true))
+        assertEquals(-1,rangeStep(65f,40f,true,true))
+        assertEquals(1,rangeStep(-65f,40f,true,true))
+    }
+
     @Test fun leapMonthExcludesAdjacentDates() {
         val month=YearMonth.of(2024,2)
         val last=month.atEndOfMonth()

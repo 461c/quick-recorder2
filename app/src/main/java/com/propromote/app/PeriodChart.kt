@@ -12,7 +12,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import java.time.YearMonth
-import java.util.Locale
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -51,12 +54,34 @@ internal fun monthCounts(days:List<LocalDate>,month:YearMonth):List<Int> {
     return counts.toList()
 }
 
+internal fun hasEarlierMonth(days:List<LocalDate>,month:YearMonth):Boolean {
+    val start=month.atDay(1)
+    return days.any { it<start }
+}
+
+internal fun rangeStep(distance:Float,threshold:Float,previous:Boolean,next:Boolean):Int = when {
+    previous && distance>=threshold -> -1
+    next && distance<=-threshold -> 1
+    else -> 0
+}
+
 @Composable
 private fun WindowCard(title:String,total:Int,offset:Int,previous:Boolean,next:Boolean,
                        move:(Int)->Unit,body:@Composable (Int)->Unit) {
     val lang=LocalLanguage.current
     SectionCard(title+"  ·  "+lang["共 %d 次"].format(total),flush=true) {
-        Box(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=12.dp)) {
+        Box(Modifier.fillMaxWidth().pointerInput(offset,previous,next) {
+            val threshold=40.dp.toPx()
+            var distance=0f
+            detectHorizontalDragGestures(
+                onDragStart={distance=0f},
+                onDragEnd={
+                    val step=rangeStep(distance,threshold,previous,next)
+                    if(step!=0) move(offset+step)
+                },
+                onHorizontalDrag={change,delta -> change.consume(); distance+=delta}
+            )
+        }.padding(horizontal=14.dp,vertical=12.dp)) {
             AnimatedContent(targetState=offset,modifier=Modifier.fillMaxWidth().clipToBounds(),
                 transitionSpec={
                     val sign=if(targetState>initialState) 1 else -1
@@ -117,18 +142,17 @@ internal fun PeriodChart(days:List<LocalDate>,today:LocalDate,yearly:Boolean) {
 internal fun ActivityCalendar(days:List<LocalDate>,today:LocalDate,open:(LocalDate)->Unit) {
     val lang=LocalLanguage.current
     val colors=MaterialTheme.colorScheme
-    val locale=Locale.forLanguageTag(lang.tag)
     var offset by rememberSaveable { mutableIntStateOf(0) }
     val anchor=YearMonth.from(today)
     val month=anchor.plusMonths(offset.toLong())
     val total=remember(days,month){monthCounts(days,month).sum()}
-    val palette=listOf(colors.surfaceContainerHighest,lerp(colors.surfaceContainerLow,colors.primary,.28f),
-        lerp(colors.surfaceContainerLow,colors.primary,.47f),lerp(colors.surfaceContainerLow,colors.primary,.72f),colors.primary)
-    WindowCard(lang["记录日历"],total,offset,true,offset<0 || days.any { it>month.atEndOfMonth() },{offset=it}) { page ->
+    val palette=listOf(colors.surfaceContainerHighest,lerp(colors.surfaceContainerLow,colors.primary,.64f),
+        lerp(colors.surfaceContainerLow,colors.primary,.77f),lerp(colors.surfaceContainerLow,colors.primary,.89f),colors.primary)
+    WindowCard(lang["日历"],total,offset,offset>0 || hasEarlierMonth(days,month),offset<0 || days.any { it>month.atEndOfMonth() },{offset=it}) { page ->
         val target=anchor.plusMonths(page.toLong())
         val counts=remember(days,target){monthCounts(days,target)}
         val padding=target.atDay(1).dayOfWeek.value-1
-        val formatter=DateTimeFormatter.ofPattern(if(lang==UiLanguage.ENGLISH) "MMMM yyyy" else "yyyy 年 M 月",locale)
+        val formatter=DateTimeFormatter.ofPattern("yyyy.MM")
         val labels=if(lang==UiLanguage.ENGLISH) "MTWTFSS" else "一二三四五六日"
         Column(Modifier.fillMaxWidth()) {
             RangeTitle(target.format(formatter))
@@ -149,11 +173,11 @@ internal fun ActivityCalendar(days:List<LocalDate>,today:LocalDate,open:(LocalDa
                                 val n=counts[index]
                                 val level=when(n) { 0->0; 1->1; 2->2; in 3..5->3; else->4 }
                                 val description=day.toString()+" · "+lang["共 %d 次"].format(n)
-                                Surface(onClick={open(day)},modifier=Modifier.fillMaxSize().semantics { contentDescription=description },
+                                Surface(enabled=n>0,onClick={if(n>0) open(day)},modifier=Modifier.fillMaxSize().semantics { contentDescription=description },
                                     color=palette[level],shape=RoundedCornerShape(8.dp),
                                     border=if(day==today) BorderStroke(1.5.dp,colors.primary) else null) {
                                     Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-                                        if(n>1) Text(n.toString(),color=if(level>=3) colors.onPrimary else colors.onSurface,
+                                        if(n>1) Text(n.toString(),color=if(palette[level].luminance()>.179f) Color.Black else Color.White,
                                             fontSize=if(n>=100) 10.sp else 12.sp,maxLines=1,overflow=TextOverflow.Clip)
                                     }
                                 }
@@ -162,12 +186,7 @@ internal fun ActivityCalendar(days:List<LocalDate>,today:LocalDate,open:(LocalDa
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top=12.dp,bottom=6.dp,end=4.dp),
-                horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.End),verticalAlignment=Alignment.CenterVertically) {
-                Text(lang["少"],style=MaterialTheme.typography.labelSmall)
-                palette.forEach { Spacer(Modifier.size(12.dp).background(it,RoundedCornerShape(3.dp))) }
-                Text(lang["多"],style=MaterialTheme.typography.labelSmall)
-            }
+            Spacer(Modifier.height(6.dp))
         }
     }
 }
