@@ -47,49 +47,43 @@ class RecorderTile2: RecorderTile(2)
 class RecorderTile3: RecorderTile(3)
 
 abstract class RecorderTile(private val slot:Int):TileService() {
-    private var refresh:Job?=null
     override fun onStartListening() {
         super.onStartListening()
-        refresh?.cancel()
-        val id=binding(slot)
+        val bound=binding(slot)!=0L
         val lang=language()
-        refresh=tileScope.launch {
-            val project=withContext(Dispatchers.IO) {
-                runCatching { Records(applicationContext).use { db -> db.projects().firstOrNull { it.id==id } } }.getOrNull()
-            }
-            qsTile?.apply {
-                label=project?.name ?: (lang["瞬记"]+" "+slot)
-                contentDescription=label
-                if(Build.VERSION.SDK_INT>=29) subtitle=lang[if(project==null) "未绑定" else "记录一次"]
-                state=if(project==null) Tile.STATE_UNAVAILABLE else Tile.STATE_INACTIVE
-                updateTile()
-            }
+        qsTile?.apply {
+            label=lang["瞬记"]+" "+slot
+            contentDescription=label
+            if(Build.VERSION.SDK_INT>=29) subtitle=lang[if(bound) "记录一次" else "未绑定"]
+            state=if(bound) Tile.STATE_INACTIVE else Tile.STATE_UNAVAILABLE
+            updateTile()
         }
-    }
-    override fun onStopListening() {
-        refresh?.cancel()
-        super.onStopListening()
     }
     override fun onClick() {
         super.onClick()
+        if(isLocked) { unlockAndRun { recordUnlocked() }; return }
+        recordUnlocked()
+    }
+    private fun recordUnlocked() {
         val context=applicationContext
+        val guard=context.getSystemService(android.app.KeyguardManager::class.java) ?: return
+        if(!guard.isDeviceSecure || guard.isDeviceLocked || guard.isKeyguardLocked) return
         val id=context.binding(slot)
         val lang=context.language()
         if(id==0L) return
         val now=System.currentTimeMillis()
         tileScope.launch {
-            val name=withContext(Dispatchers.IO) {
+            val saved=withContext(Dispatchers.IO) {
                 runCatching {
                     Records(context).use { db ->
-                        val project=db.projects().first { it.id==id }
                         db.record(id,now)
-                        project.name
+                        true
                     }
                 }.getOrNull()
             }
-            if(name!=null) {
+            if(saved==true) {
                 tileRevision.update { it+1 }
-                context.notice(name+" · "+lang["已记录"])
+                context.notice(lang["已记录"])
             } else context.notice(lang["保存失败"])
         }
     }
@@ -132,7 +126,7 @@ internal fun TileSettings(projects:List<Project>,back:()->Unit) {
                             val component=ComponentName(context,components[index])
                             val icon=Icon.createWithResource(context,R.drawable.ic_record_tile)
                             runCatching {
-                                requireNotNull(manager).requestAddTileService(component,project.name,icon,context.mainExecutor) { result ->
+                                requireNotNull(manager).requestAddTileService(component,lang["瞬记"]+" "+slot,icon,context.mainExecutor) { result ->
                                     val status=when(result) {
                                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "已添加"
                                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "已在控制中心"

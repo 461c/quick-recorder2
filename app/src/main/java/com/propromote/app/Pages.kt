@@ -103,9 +103,9 @@ internal fun Header(title:String,back:()->Unit,actions:@Composable RowScope.()->
 @Composable
 internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,back:()->Unit,open:(Entry)->Unit,remove:()->Unit,save:(Project)->Unit) {
     val lang=LocalLanguage.current
-    var name by rememberSaveable { mutableStateOf(p.name) }
-    var emoji by rememberSaveable { mutableStateOf(p.emoji) }
-    var fields by rememberSaveable { mutableStateOf(p.fields.joinToString("\n")) }
+    var name by remember { mutableStateOf(p.name) }
+    var emoji by remember { mutableStateOf(p.emoji) }
+    var fields by remember { mutableStateOf(p.fields.joinToString("\n")) }
     var editing by rememberSaveable { mutableStateOf(p.id==0L) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     val duplicate=projects.any { it.id!=p.id && it.name==name.trim() }
@@ -158,8 +158,8 @@ private fun pickTime(context:Context,theme:Int,e:Entry,save:(Entry)->Unit) {
         TimePickerDialog(context,theme,{ _,hour,minute ->
             val time=LocalDate.of(year,month+1,day).atTime(hour,minute,t.second).atZone(t.zone)
             save(e.copy(time=time.toInstant().toEpochMilli()))
-        },t.hour,t.minute,android.text.format.DateFormat.is24HourFormat(context)).show()
-    },t.year,t.monthValue-1,t.dayOfMonth).show()
+        },t.hour,t.minute,android.text.format.DateFormat.is24HourFormat(context)).apply { window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }.show()
+    },t.year,t.monthValue-1,t.dayOfMonth).apply { window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }.show()
 }
 
 @Composable
@@ -168,7 +168,7 @@ internal fun Detail(e:Entry,p:Project,theme:Int,back:()->Unit,save:(Entry?)->Uni
     val context=LocalContext.current
     val colors=MaterialTheme.colorScheme
     var deleting by rememberSaveable { mutableStateOf(false) }
-    var field by rememberSaveable { mutableStateOf<String?>(null) }
+    var field by remember { mutableStateOf<String?>(null) }
     val t=e.local()
     val locale=Locale.forLanguageTag(lang.tag)
     val date=t.format(DateTimeFormatter.ofPattern(if(lang==UiLanguage.ENGLISH) "EEE, MMM d, yyyy" else "yyyy 年 M 月 d 日  EEEE",locale))
@@ -208,7 +208,7 @@ internal fun Detail(e:Entry,p:Project,theme:Int,back:()->Unit,save:(Entry?)->Uni
         }
     }
     field?.let { key ->
-        var draft by rememberSaveable(key) { mutableStateOf(e.values[key].orEmpty()) }
+        var draft by remember(key) { mutableStateOf(e.values[key].orEmpty()) }
         AlertDialog(onDismissRequest={field=null},title={Text(key)},text={
             val focus=remember { FocusRequester() }
             LaunchedEffect(focus) { focus.requestFocus() }

@@ -16,74 +16,87 @@ fun week(days: List<LocalDate>, today: LocalDate): List<Int> {
     return (6L downTo 0L).map { counts[today.minusDays(it)] ?: 0 }
 }
 
-class Records(context: Context): SQLiteOpenHelper(context,"records.db",null,2) {
-    override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE projects(id INTEGER PRIMARY KEY, name TEXT UNIQUE, fields TEXT)")
-        db.execSQL("CREATE TABLE entries(id INTEGER PRIMARY KEY AUTOINCREMENT, project INTEGER, time INTEGER, details TEXT)")
-        onUpgrade(db,1,2)
+// This signing identity is a fresh installation. Legacy files enter through the JSON importer only.
+class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHelper(context,databaseName,null,1,
+    android.database.DatabaseErrorHandler { throw SQLiteException("Private database is corrupt") }) {
+    private lateinit var vault:Vault
+    override fun onCreate(db:SQLiteDatabase) {
+        db.execSQL("CREATE TABLE metadata(wrapped BLOB NOT NULL)")
+        db.execSQL("CREATE TABLE projects(id INTEGER PRIMARY KEY AUTOINCREMENT, payload BLOB NOT NULL)")
+        db.execSQL("CREATE TABLE entries(id INTEGER PRIMARY KEY AUTOINCREMENT, payload BLOB NOT NULL)")
+        db.insertOrThrow("metadata",null,ContentValues().apply { put("wrapped",Vault.newWrappedKey()) })
     }
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if(oldVersion < 2) {
-            db.execSQL("ALTER TABLE projects ADD COLUMN emoji TEXT NOT NULL DEFAULT '📝'")
-            db.execSQL("ALTER TABLE entries ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0")
+    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int) = error("Unexpected database schema")
+    override fun onOpen(db:SQLiteDatabase) {
+        val wrapped=db.rawQuery("SELECT wrapped FROM metadata",null).use { check(it.moveToFirst()); it.getBlob(0) }
+        vault=Vault.unwrap(wrapped)
+    }
+    private fun payload(table:String,id:Long,json:JSONObject)=ContentValues().apply {
+        val bytes=json.toString().toByteArray()
+        require(bytes.size<=1024*1024)
+        put("payload",vault.seal("$table/$id",bytes))
+    }
+    private fun insert(db:SQLiteDatabase,table:String,json:JSONObject):Long {
+        check(db.inTransaction())
+        val id=db.insertOrThrow(table,null,ContentValues().apply { put("payload",ByteArray(0)) })
+        check(db.update(table,payload(table,id,json),"id=?",arrayOf(id.toString()))==1)
+        return id
+    }
+    private fun <T> read(table:String,decode:(Long,JSONObject)->T):List<T> =
+        readableDatabase.rawQuery("SELECT id,payload FROM $table ORDER BY id",null).use { c ->
+            buildList {
+                while(c.moveToNext()) {
+                    val id=c.getLong(0)
+                    val data=JSONObject(String(vault.open("$table/$id",c.getBlob(1)),Charsets.UTF_8))
+                    add(decode(id,data))
+                }
+            }
         }
+    fun projects()=read("projects") { id,data ->
+        val names=data.getJSONArray("fields")
+        Project(id,data.getString("name"),List(names.length()){ names.getString(it) },data.getString("emoji"))
     }
+    fun entries()=read("entries") { id,data ->
+        val fields=data.getJSONObject("values")
+        Entry(id,data.getLong("project"),data.getLong("time"),fields.keys().asSequence().associateWith {fields.getString(it)})
+    }.sortedWith(compareByDescending<Entry>{it.time}.thenByDescending{it.id})
 
-    fun projects() = readableDatabase.rawQuery("SELECT * FROM projects ORDER BY id",null).use { c ->
-        buildList {
-            while(c.moveToNext()) {
-                val names = JSONArray(c.getString(2))
-                add(Project(c.getLong(0),c.getString(1),List(names.length()){ names.getString(it) },c.getString(3)))
-            }
-        }
-    }
-    fun entries() = readableDatabase.rawQuery("SELECT * FROM entries ORDER BY time DESC, id DESC",null).use { c ->
-        buildList {
-            while(c.moveToNext()) {
-                val data = JSONObject(c.getString(3))
-                add(Entry(c.getLong(0),c.getLong(1),c.getLong(2),data.keys().asSequence().associateWith { data.getString(it) }))
-            }
-        }
-    }
-    fun save(p: Project) {
-        val fields = ContentValues().apply {
-            put("name",p.name)
-            put("emoji",p.emoji)
-            put("fields",JSONArray(p.fields).toString())
-        }
-        if (p.id == 0L) writableDatabase.insertOrThrow("projects",null,fields)
-        else writableDatabase.update("projects",fields,"id=?",arrayOf(p.id.toString()))
-    }
-    fun record(project: Long, now: Long): Entry {
-        // A tile tap and a project deletion can arrive from separate connections.
+    private fun projectData(p:Project)=JSONObject().put("name",p.name).put("emoji",p.emoji).put("fields",JSONArray(p.fields))
+    private fun entryData(e:Entry)=JSONObject().put("project",e.project).put("time",e.time).put("values",JSONObject(e.values))
+    fun save(p:Project) {
         val db=writableDatabase
         db.beginTransaction()
         try {
-            val exists=db.rawQuery("SELECT 1 FROM projects WHERE id=?",arrayOf(project.toString())).use { it.moveToFirst() }
-            if(!exists) throw SQLiteException("Project no longer exists")
-            val id=db.insertOrThrow("entries",null,ContentValues().apply {
-                put("project",project)
-                put("time",now)
-                put("details","{}")
-            })
+            require(projects().none { it.id!=p.id && it.name==p.name })
+            if(p.id==0L) insert(db,"projects",projectData(p))
+            else check(db.update("projects",payload("projects",p.id,projectData(p)),"id=?",arrayOf(p.id.toString()))==1)
             db.setTransactionSuccessful()
-            return Entry(id,project,now,emptyMap())
+        } finally { db.endTransaction() }
+    }
+    fun record(project:Long,now:Long):Entry {
+        val db=writableDatabase
+        db.beginTransaction()
+        try {
+            check(db.rawQuery("SELECT 1 FROM projects WHERE id=?",arrayOf(project.toString())).use { it.moveToFirst() })
+            val e=Entry(0,project,now,emptyMap())
+            val id=insert(db,"entries",entryData(e))
+            db.setTransactionSuccessful()
+            return e.copy(id=id)
         } finally { db.endTransaction() }
     }
     fun deleteProject(id:Long) {
         val db=writableDatabase
         db.beginTransaction()
         try {
-            val args=arrayOf(id.toString())
-            db.delete("entries","project=?",args)
-            db.delete("projects","id=?",args)
+            entries().filter { it.project==id }.forEach { delete(it) }
+            db.delete("projects","id=?",arrayOf(id.toString()))
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
-    fun update(e: Entry) {
-        writableDatabase.execSQL("UPDATE entries SET details=?,time=? WHERE id=?",arrayOf(JSONObject(e.values).toString(),e.time,e.id))
+    fun update(e:Entry) {
+        writableDatabase.update("entries",payload("entries",e.id,entryData(e)),"id=?",arrayOf(e.id.toString()))
     }
-    fun delete(e: Entry) {
+    fun delete(e:Entry) {
         writableDatabase.delete("entries","id=?",arrayOf(e.id.toString()))
     }
 
@@ -102,6 +115,7 @@ class Records(context: Context): SQLiteOpenHelper(context,"records.db",null,2) {
         require(root.getString("format")=="quick-recorder2/1")
         val ps = root.getJSONArray("projects")
         val es = root.getJSONArray("entries")
+        require(ps.length()<=5000 && es.length()<=100000)
         val db = writableDatabase
         db.beginTransaction()
         try {
@@ -119,8 +133,8 @@ class Records(context: Context): SQLiteOpenHelper(context,"records.db",null,2) {
                     candidate = name + " (" + suffix++ + ")"
                 }
                 if(candidate !in existing) {
-                    save(src.copy(name=candidate))
-                    existing[candidate] = projects().last()
+                    val p=src.copy(name=candidate)
+                    existing[candidate]=p.copy(id=insert(db,"projects",projectData(p)))
                 }
                 require(ids.put(obj.getLong("id"),existing.getValue(candidate).id)==null)
             }
@@ -128,11 +142,9 @@ class Records(context: Context): SQLiteOpenHelper(context,"records.db",null,2) {
                 val obj = es.getJSONObject(i)
                 val data = obj.getJSONObject("values")
                 require(data.keys().asSequence().all { it.isNotBlank() && data.get(it) is String })
-                db.insertOrThrow("entries",null,ContentValues().apply {
-                    put("project",ids.getValue(obj.getLong("project")))
-                    put("time",obj.getLong("time"))
-                    put("details",data.toString())
-                })
+                val time=obj.getLong("time")
+                require(time in -62135596800000L..253402300799999L)
+                insert(db,"entries",JSONObject().put("project",ids.getValue(obj.getLong("project"))).put("time",time).put("values",data))
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }

@@ -6,16 +6,13 @@ plugins {
 android {
     namespace = "com.propromote.app"
     compileSdk = 35
-    defaultConfig { applicationId = "com.quickrecorder2.app"; minSdk = 31; targetSdk = 35; versionCode = System.getenv("RELEASE_CODE")?.toInt() ?: 1; versionName = System.getenv("RELEASE_NAME") ?: "2.0-dev" }
-    System.getenv("TEST_KEY_PATH")?.let { path ->
-        signingConfigs.getByName("debug").storeFile = file(path)
-    }
+    defaultConfig { testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"; applicationId = "com.quickrecorder2.app"; minSdk = 31; targetSdk = 35; versionCode = System.getenv("RELEASE_CODE")?.toInt() ?: 1; versionName = System.getenv("RELEASE_NAME") ?: "2.0-dev" }
     buildTypes {
+        getByName("debug") { applicationIdSuffix = ".debug" }
         getByName("release") {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            signingConfig = signingConfigs.getByName("debug")
         }
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -23,6 +20,9 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    implementation("net.lingala.zip4j:zip4j:2.11.6")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     testImplementation("junit:junit:4.13.2")

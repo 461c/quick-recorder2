@@ -18,6 +18,20 @@ internal enum class UiLanguage(val tag: String, val label: String) {
 }
 
 private val translations = mapOf(
+    "解锁" to Pair("解鎖","Unlock"),
+    "解锁瞬记" to Pair("解鎖瞬記","Unlock Quick Recorder"),
+    "请先设置系统锁屏密码" to Pair("請先設定系統鎖定密碼","Set a screen lock on this device first"),
+    "无法解锁本机数据，请勿卸载或清除数据" to Pair("無法解鎖本機資料，請勿解除安裝或清除資料","Could not unlock local data. Do not uninstall or clear storage."),
+    "隐私与安全" to Pair("隱私與安全","Privacy and security"),
+    "离开自动锁定 · 本机加密 · 禁止截屏" to Pair("離開自動鎖定 · 本機加密 · 禁止截圖","Auto-lock, encrypted storage and screenshot protection"),
+    "立即锁定" to Pair("立即鎖定","Lock now"),
+    "选择保存位置，重新解锁后设置备份密码。" to Pair("選擇儲存位置，重新解鎖後設定備份密碼。","Choose a destination, unlock again and set a backup password."),
+    "导入加密 ZIP" to Pair("匯入加密 ZIP","Import encrypted ZIP"),
+    "导入旧版 JSON" to Pair("匯入舊版 JSON","Import legacy JSON"),
+    "仅导入自己保存的旧版文件。确认记录完整后请妥善处理明文副本。" to Pair("僅匯入自己儲存的舊版檔案。確認紀錄完整後請妥善處理明文副本。","Only import your own backups. Secure the plaintext copy after verifying your entries."),
+    "至少 12 个字符，建议使用随机长密码。忘记密码将无法恢复。" to Pair("至少 12 個字元，建議使用隨機長密碼。忘記密碼將無法復原。","Use at least 12 characters and a long random password. Lost passwords cannot be recovered."),
+    "备份密码" to Pair("備份密碼","Backup password"),
+    "再次输入密码" to Pair("再次輸入密碼","Repeat password"),
     "项目" to Pair("專案","Project"),
     "最近记录" to Pair("最近紀錄","Recent entries"),
     "删除项目" to Pair("刪除專案","Delete project"),
@@ -63,7 +77,6 @@ private val translations = mapOf(
     "返回设置" to Pair("返回設定", "Back to settings"),
     "删除" to Pair("刪除", "Delete"),
     "导出历史" to Pair("匯出歷史", "Export history"),
-    "导出的 JSON 文件为明文，请妥善保管。" to Pair("匯出的 JSON 檔案為明文，請妥善保管。", "The JSON file is unencrypted. Store it securely."),
     "导出" to Pair("匯出", "Export"),
     "导入历史" to Pair("匯入歷史", "Import history"),
     "从 JSON 备份中追加记录" to Pair("從 JSON 備份中新增紀錄", "Add entries from a JSON backup"),

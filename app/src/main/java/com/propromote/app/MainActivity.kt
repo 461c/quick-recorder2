@@ -42,29 +42,121 @@ private enum class Page(val depth:Int) {
     ROOT(0), DAY(1), PROJECT(1), BACKUP(1), TILES(1), ENTRY(2)
 }
 
+internal enum class Transfer { EXPORT, IMPORT, LEGACY }
+internal data class PickedFile(val uri:android.net.Uri,val mode:Transfer)
+
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
+    private var unlocked by mutableStateOf(false)
+    private var prompting by mutableStateOf(false)
+    private var choosing by mutableStateOf(false)
+    private var picked by mutableStateOf<PickedFile?>(null)
+    private var cancellation: android.os.CancellationSignal?=null
+    private var foreground by mutableStateOf(false)
+    private val export=registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) {
+        selected(it,Transfer.EXPORT)
+    }
+    private val importer=registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
+        selected(it,Transfer.IMPORT)
+    }
+    private val legacy=registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
+        selected(it,Transfer.LEGACY)
+    }
+    private fun selected(uri:android.net.Uri?,mode:Transfer) {
+        unlocked=false
+        choosing=false
+        picked=uri?.takeIf { it.scheme=="content" }?.let { PickedFile(it,mode) }
+    }
+    internal fun choose(mode:Transfer) {
+        unlocked=false
+        choosing=true
+        when(mode) {
+            Transfer.EXPORT -> export.launch("QuickRecorder.zip")
+            Transfer.IMPORT -> importer.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))
+            Transfer.LEGACY -> legacy.launch(arrayOf("application/json","text/plain"))
+        }
+    }
+    internal fun lock() { unlocked=false }
+    override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        window.setHideOverlayWindows(true)
+        if(Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(false)
+        window.decorView.importantForAutofill=android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        window.decorView.importantForContentCapture=android.view.View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
         enableEdgeToEdge()
-        setContent { Recorder() }
+        setContent {
+            if(unlocked) Recorder(this,picked) { picked=null }
+            else {
+                val lang=UiLanguage.entries.firstOrNull { it.tag==getSharedPreferences("settings",MODE_PRIVATE).getString("language",null) } ?: UiLanguage.SIMPLIFIED
+                MaterialTheme(colorScheme=appColors("紫色",isSystemInDarkTheme())) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(32.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
+                            Icon(Icons.Default.Lock,null,Modifier.size(48.dp),tint=MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.height(18.dp))
+                            Text(lang["瞬记"],style=MaterialTheme.typography.headlineMedium)
+                            Spacer(Modifier.height(24.dp))
+                            Button(enabled=!prompting,onClick={authenticate(lang)}) { Text(lang["解锁"]) }
+                            if(!secure()) Text(lang["请先设置系统锁屏密码"])
+                        }
+                    }
+                }
+                LaunchedEffect(choosing,foreground) { if(foreground && !choosing && secure()) authenticate(lang) }
+            }
+        }
+    }
+    private fun secure()=getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure==true
+    private fun authenticate(lang:UiLanguage) {
+        if(prompting || !foreground) return
+        if(!secure()) {
+            startActivity(android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
+            return
+        }
+        val signal=android.os.CancellationSignal()
+        cancellation=signal
+        prompting=true
+        android.hardware.biometrics.BiometricPrompt.Builder(this)
+            .setTitle(lang["解锁瞬记"])
+            .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+            .build().authenticate(signal,mainExecutor,object:android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
+                override fun onAuthenticationSucceeded(result:android.hardware.biometrics.BiometricPrompt.AuthenticationResult) {
+                    if(cancellation!==signal) return
+                    prompting=false
+                    unlocked=foreground && !isFinishing && !isDestroyed
+                }
+                override fun onAuthenticationError(code:Int,message:CharSequence) {
+                    if(cancellation===signal) prompting=false
+                }
+            })
+    }
+    override fun onResume() { super.onResume(); foreground=true }
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); foreground=false; unlocked=false }
+    override fun onStop() {
+        foreground=false
+        unlocked=false
+        super.onStop()
+    }
+    override fun onDestroy() {
+        cancellation?.cancel()
+        cancellation=null
+        super.onDestroy()
     }
 }
 
-
 @Composable
-private fun Recorder() {
+private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     var themeColor by remember { mutableStateOf(prefs.getString("theme_color","系统") ?: "系统") }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode","跟随系统") ?: "跟随系统") }
     var lang by remember { mutableStateOf(UiLanguage.entries.firstOrNull { it.tag==prefs.getString("language","") } ?: UiLanguage.SIMPLIFIED) }
     var tiles by rememberSaveable { mutableStateOf(false) }
-    var backup by rememberSaveable { mutableStateOf(false) }
+    var backup by remember { mutableStateOf(picked!=null) }
     var busy by remember { mutableStateOf(false) }
     val db = remember { Records(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(if(picked!=null) 2 else 0) }
     var filter by rememberSaveable { mutableLongStateOf(0L) }
     var projects by remember { mutableStateOf(emptyList<Project>()) }
     var entries by remember { mutableStateOf(emptyList<Entry>()) }
@@ -74,6 +166,7 @@ private fun Recorder() {
     var entryId by rememberSaveable { mutableLongStateOf(0L) }
     val entry = entries.firstOrNull { it.id==entryId }
     var today by remember { mutableStateOf(LocalDate.now()) }
+    var unavailable by remember { mutableStateOf(false) }
     var ready by remember { mutableStateOf(false) }
     val queue = remember { kotlinx.coroutines.channels.Channel<suspend () -> Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED) }
     LaunchedEffect(db) {
@@ -83,9 +176,13 @@ private fun Recorder() {
                 entries = it.second
             }
             ready = true
-            for (task in queue) try { task() } catch (e: android.database.SQLException) {
+            for (task in queue) try { task() } catch (e: Exception) {
+                if(e is CancellationException) throw e
                 scope.launch { snackbar.showSnackbar(lang["保存失败"]) }
             }
+        } catch(e:Exception) {
+            if(e is CancellationException) throw e
+            unavailable=true
         } finally { db.close() }
     }
     LaunchedEffect(db,queue) {
@@ -108,7 +205,7 @@ private fun Recorder() {
             day!=null -> day=null
             project!=null -> project=null
             tiles -> tiles=false
-            backup -> if(!busy) backup=false
+            backup -> if(!busy) { clearFile(); backup=false }
             else -> { navigationEpoch++; tab=0 }
         }
     }
@@ -118,6 +215,7 @@ private fun Recorder() {
         entryId=0L
         day=null
         project=null
+        clearFile()
         backup=false
         tiles=false
         navigationEpoch++
@@ -174,7 +272,8 @@ private fun Recorder() {
                     else -> Page.ROOT
                 }
                 val travel = with(LocalDensity.current) { 32.dp.roundToPx() }
-                if(!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if(unavailable) Text(lang["无法解锁本机数据，请勿卸载或清除数据"],Modifier.padding(32.dp))
+                else if(!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else AnimatedContent(targetState=destination,modifier=Modifier.fillMaxSize(),
                     contentAlignment=Alignment.TopStart,transitionSpec={
                         val direction = targetState.depth.compareTo(initialState.depth)
@@ -235,17 +334,22 @@ private fun Recorder() {
                         }
                     }
                     page==Page.TILES -> TileSettings(projects,::back)
-                    page==Page.BACKUP -> BackupScreen(::back,busy) { uri, importing ->
+                    page==Page.BACKUP -> BackupScreen(::back,busy,host::choose,picked,clearFile) { file, password ->
+                        val importing=file.mode!=Transfer.EXPORT
+                        clearFile()
                         busy=true
                         queue.trySend {
                             try {
                                 withContext(Dispatchers.IO) {
                                     val resolver=context.contentResolver
                                     if(importing) {
-                                        val raw=requireNotNull(resolver.openInputStream(uri)).bufferedReader().use { it.readText() }
-                                        db.restore(raw)
+                                        val text=requireNotNull(resolver.openInputStream(file.uri)).use {
+                                            if(file.mode==Transfer.LEGACY) Archive.readLimited(it) else Archive.read(it,password)
+                                        }
+                                        db.restore(text)
                                     } else {
-                                        requireNotNull(resolver.openOutputStream(uri,"wt")).bufferedWriter().use { it.write(db.exportJson()) }
+                                        val json=db.exportJson()
+                                        requireNotNull(resolver.openOutputStream(file.uri,"wt")).use { Archive.write(it,json,password) }
                                     }
                                 }
                                 if(importing) {
@@ -257,7 +361,7 @@ private fun Recorder() {
                             } catch(e: Exception) {
                                 if(e is CancellationException) throw e
                                 scope.launch { snackbar.showSnackbar(lang["备份操作失败"]) }
-                            } finally { busy=false }
+                            } finally { password.fill(0.toChar()); busy=false }
                         }
                     }
                     tab==2 -> SettingsScreen({backup=true},{tiles=true},settingsScroll,themeColor,themeMode,
@@ -319,7 +423,7 @@ private fun Recorder() {
                                                             entries=(listOf(e)+entries).sortedByDescending { it.time }
                                                             snackbar.currentSnackbarData?.dismiss()
                                                             scope.launch {
-                                                                if(snackbar.showSnackbar(p.name+"  "+lang["已记录"],lang["查看"],duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed && entries.any { it.id==e.id }) open(e)
+                                                                if(snackbar.showSnackbar(lang["已记录"],lang["查看"],duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed && entries.any { it.id==e.id }) open(e)
                                                             }
                                                         }
                                                     }) { Icon(Icons.Default.Add,lang["记录一次"]) }

@@ -1,14 +1,91 @@
-name: Check release certificate
+name: Android APK
 on:
   push:
     branches: [main]
-permissions: {}
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-publish
+  cancel-in-progress: false
 jobs:
-  check:
+  build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: release
     steps:
-      - name: Validate personal key and print only public certificate fingerprint
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: apk
+          path: previous-release
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - name: Increment published version
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging previous-release/QuickRecorder.apk > "$RUNNER_TEMP/version"
+          code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" "$RUNNER_TEMP/version")
+          name=$(sed -n "s/^package: .*versionName='\([0-9.]*\)'.*/\1/p" "$RUNNER_TEMP/version")
+          [[ "$code" =~ ^[0-9]+$ && "$name" =~ ^[0-9]+\.[0-9]+$ ]]
+          echo "RELEASE_NAME=${name%.*}.$((${name#*.}+1))" >> "$GITHUB_ENV"
+          echo "RELEASE_CODE=$((code+1))" >> "$GITHUB_ENV"
+      - run: gradle testDebugUnitTest assembleRelease
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+  storage-test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+      - run: gradle assembleDebug assembleDebugAndroidTest
+      - run: sudo chown "$(id -un)" /dev/kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          arch: x86_64
+          disable-animations: true
+          script: gradle connectedDebugAndroidTest
+  sign:
+    needs: [build, storage-test]
+    environment: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: apk
+          path: publish
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: unsigned
+          path: input
+      - name: Sign with pinned release identity
         shell: bash
         env:
           STORE: ${{ secrets.KEYSTORE_BASE64 }}
@@ -24,5 +101,29 @@ jobs:
           printf '%s' "$STORE" | tr -d '[:space:]' | base64 --decode > "$key"
           unset STORE
           cert=$(keytool -exportcert -keystore "$key" -alias "$ALIAS_NAME" -storepass:env STORE_PASS | sha256sum | cut -d' ' -f1)
-          keytool -certreq -keystore "$key" -alias "$ALIAS_NAME" -storepass:env STORE_PASS -keypass:env KEY_PASS >/dev/null
-          echo "Public fingerprint $cert"
+          test "$cert" = "674ab4652e88736216faceeb235792cf28b2688dd8277f9553bd13fe8e58c1a1"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-key-alias "$ALIAS_NAME" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out publish/QuickRecorder.apk input/app-release-unsigned.apk
+      - name: Verify and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd publish
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=QuickRecorder.apk
+          cert=$("$tools/apksigner" verify --print-certs "$apk" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}')
+          test "$cert" = "674ab4652e88736216faceeb235792cf28b2688dd8277f9553bd13fe8e58c1a1"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/new"
+          grep -F "package: name='com.quickrecorder2.app'" "$RUNNER_TEMP/new"
+          if grep -q 'android.permission.INTERNET' "$RUNNER_TEMP/new"; then exit 1; fi
+          git show HEAD:QuickRecorder.apk > "$RUNNER_TEMP/old.apk"
+          "$tools/aapt" dump badging "$RUNNER_TEMP/old.apk" > "$RUNNER_TEMP/old"
+          code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" "$RUNNER_TEMP/old")
+          name=$(sed -n "s/^package: .*versionName='\([0-9.]*\)'.*/\1/p" "$RUNNER_TEMP/old")
+          version="${name%.*}.$((${name#*.}+1))"
+          grep -F "versionCode='$((code+1))' versionName='$version'" "$RUNNER_TEMP/new"
+          sha256sum "$apk" > SHA256SUMS
+          stat -c%s "$apk"
+          git add -f QuickRecorder.apk SHA256SUMS
+          git -c user.name=github-actions -c user.email=github-actions[bot]@users.noreply.github.com commit -m "Release $version ($((code+1))) from $GITHUB_SHA"
+          git push origin HEAD:refs/heads/apk

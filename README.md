@@ -4,12 +4,16 @@
 
 在设置 → 控制中心，分别给瞬记 1、2、3 选择项目。Android 13 起可从应用请求添加开关，也可下拉系统快捷设置，进入编辑并拖入对应开关。点一次记录一次。绑定仅保存在此设备。
 
-设置支持简体中文、繁體中文和英文。历史备份导出明文 JSON，导入会追加记录，重复导入会产生副本。卸载前请先备份。
+## 隐私和升级
+
+从 2.2 起使用个人签名。旧版用户先把记录导出至安全位置，确认 JSON 完整后再卸载旧版。安装新版后从设置 → 历史备份 → 导入旧版 JSON 恢复，核对数据后改用加密 ZIP。旧版备份为明文。
+
+需要系统安全锁屏。应用回到后台后锁定，禁止截屏和覆盖窗口。项目和记录以 AES-256-GCM 分别加密，包装密钥由 Android Keystore 保存。数据库仍能体现行数与记录大小。设备上的快捷开关只展示编号，解锁手机后可直接记录。不要将已解锁的手机交给不信任的人。
+
+ZIP 使用 AES-256 加密，建议用密码管理器生成独立的 20 位以上随机密码。ZIP 文件名和大小并不保密。导入会追加记录。明文数据上限 16 MiB。忘记密码无法恢复，卸载会移除设备密钥和本地记录。外部浏览器可以看到主动打开的链接。
 
 [下载 APK](https://github.com/461c/quick-recorder2/raw/refs/heads/apk/QuickRecorder.apk) · [构建](https://github.com/461c/quick-recorder2/actions)
 
-Android 12+，JDK 17、SDK 35、Gradle 8.9。运行 gradle testDebugUnitTest assembleRelease。CI 从 apk 分支的安装包读取上一版版本号，从 1.9 升至 2.0，此后每次发布 versionCode 与版本名的次版本各加一。安装包必须与 1.1 的证书指纹一致。原测试签名来自缓存，可用仓库密钥 RECORDER_JKS_BASE64 恢复同一份 JKS。密钥缺失或证书不符会停止发布。
+Android 12+，SDK 35，JDK 17，Gradle 8.9。CI 独立构建未签名 APK，仅在 release 环境签名。证书 SHA-256 为 `674ab4652e88736216faceeb235792cf28b2688dd8277f9553bd13fe8e58c1a1`。新签名不依赖 Actions 缓存。建议仅允许受保护的 main 部署到 release。
 
 界面组件、配色和导航改编自 [拾句](https://github.com/461c/get-your-mean)，保留 Apache 2.0 许可。
-
-每次推送到 main 都会自动测试、构建并验证安装包签名，然后将 QuickRecorder.apk 和 SHA256SUMS 发布至 apk 分支。
