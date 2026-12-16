@@ -66,10 +66,10 @@ internal fun rangeStep(distance:Float,threshold:Float,previous:Boolean,next:Bool
 }
 
 @Composable
-private fun WindowCard(title:String,total:Int,offset:Int,previous:Boolean,next:Boolean,
+private fun WindowCard(offset:Int,previous:Boolean,next:Boolean,
                        move:(Int)->Unit,body:@Composable (Int)->Unit) {
     val lang=LocalLanguage.current
-    SectionCard(title+"  ·  "+lang["共 %d 次"].format(total),flush=true) {
+    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
         Box(Modifier.fillMaxWidth().pointerInput(offset,previous,next) {
             val threshold=40.dp.toPx()
             var distance=0f
@@ -113,7 +113,7 @@ internal fun PeriodChart(days:List<LocalDate>,today:LocalDate,yearly:Boolean) {
     val colors=MaterialTheme.colorScheme
     var offset by rememberSaveable { mutableIntStateOf(0) }
     val current=remember(days,today,offset,yearly){period(days,today,yearly,offset)}
-    WindowCard(lang[if(yearly) "按年" else "按月"],current.counts.sum(),offset,
+    WindowCard(offset,
         offset>0 || days.any { it<current.starts.first() },offset<0 || days.any { it>=current.endExclusive },{offset=it}) { page ->
         val data=remember(days,today,page,yearly){period(days,today,yearly,page)}
         val pattern=DateTimeFormatter.ofPattern(if(yearly) "yyyy" else "yyyy.MM")
@@ -145,10 +145,9 @@ internal fun ActivityCalendar(days:List<LocalDate>,today:LocalDate,open:(LocalDa
     var offset by rememberSaveable { mutableIntStateOf(0) }
     val anchor=YearMonth.from(today)
     val month=anchor.plusMonths(offset.toLong())
-    val total=remember(days,month){monthCounts(days,month).sum()}
     val palette=listOf(colors.surfaceContainerHighest,lerp(colors.surfaceContainerLow,colors.primary,.64f),
         lerp(colors.surfaceContainerLow,colors.primary,.77f),lerp(colors.surfaceContainerLow,colors.primary,.89f),colors.primary)
-    WindowCard(lang["日历"],total,offset,offset>0 || hasEarlierMonth(days,month),offset<0 || days.any { it>month.atEndOfMonth() },{offset=it}) { page ->
+    WindowCard(offset,offset>0 || hasEarlierMonth(days,month),offset<0 || days.any { it>month.atEndOfMonth() },{offset=it}) { page ->
         val target=anchor.plusMonths(page.toLong())
         val counts=remember(days,target){monthCounts(days,target)}
         val padding=target.atDay(1).dayOfWeek.value-1

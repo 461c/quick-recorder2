@@ -28,7 +28,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 enum class Kind(val label:String) {
-    TEXT("文本"), NUMBER("数字"), SINGLE("单选"), MULTI("多选"), PHOTO("图片"), STARS("评分")
+    TEXT("文本"), NUMBER("文本"), SINGLE("选择"), MULTI("选择"), PHOTO("图片"), STARS("评价")
 }
 data class FieldSpec(val kind:Kind=Kind.TEXT,val options:List<String> = emptyList())
 internal data class PickedImage(val id:Long,val key:String,val uri:Uri?)
@@ -86,7 +86,7 @@ internal fun PhotoPreview(db:Records,id:String,name:String) {
 
 private fun Kind.symbol()=when(this) {
     Kind.TEXT -> Icons.Default.Notes
-    Kind.NUMBER -> Icons.Default.Tag
+    Kind.NUMBER -> Icons.Default.Notes
     Kind.SINGLE -> Icons.Default.RadioButtonChecked
     Kind.MULTI -> Icons.Default.Checklist
     Kind.PHOTO -> Icons.Default.Image
@@ -116,7 +116,7 @@ internal fun FieldsEditor(fields:List<Pair<String,FieldSpec>>,change:(List<Pair<
     if(index<0) return
     val old=fields.getOrNull(index)
     var name by remember(index) { mutableStateOf(old?.first.orEmpty()) }
-    var kind by remember(index) { mutableStateOf(old?.second?.kind ?: Kind.TEXT) }
+    var kind by remember(index) { mutableStateOf(old?.second?.kind?.takeUnless { it==Kind.NUMBER } ?: Kind.TEXT) }
     var opts by remember(index) { mutableStateOf(old?.second?.options.orEmpty().joinToString("\n")) }
     val withOptions=kind==Kind.SINGLE || kind==Kind.MULTI
     val options=if(withOptions) opts.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct() else emptyList()
@@ -127,9 +127,13 @@ internal fun FieldsEditor(fields:List<Pair<String,FieldSpec>>,change:(List<Pair<
             LaunchedEffect(Unit) { focus.requestFocus() }
             OutlinedTextField(name,{name=it},Modifier.fillMaxWidth().focusRequester(focus),label={Text(lang["字段名称"])},isError=duplicate,singleLine=true)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                Kind.entries.forEach { type ->
-                    FilterChip(kind==type,{kind=type},{Text(lang[type.label])},leadingIcon={Icon(type.symbol(),null,Modifier.size(16.dp))})
+                listOf(Kind.TEXT,Kind.SINGLE,Kind.PHOTO,Kind.STARS).forEach { type ->
+                    FilterChip(kind==type || (type==Kind.SINGLE && withOptions),{kind=type},{Text(lang[type.label])},leadingIcon={Icon(type.symbol(),null,Modifier.size(16.dp))})
                 }
+            }
+            if(withOptions) Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(lang["允许多选"],Modifier.weight(1f))
+                Switch(kind==Kind.MULTI,{kind=if(it) Kind.MULTI else Kind.SINGLE})
             }
             if(withOptions) OutlinedTextField(opts,{opts=it},Modifier.fillMaxWidth(),label={Text(lang["每行一个选项，至少两个"])},minLines=3)
             if(old!=null) TextButton(onClick={

@@ -6,6 +6,27 @@ import org.junit.Assert.*
 import java.io.ByteArrayOutputStream
 
 class StorageTest {
+    @Test fun minutePrecisionAndScopedBatchDelete() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val file="test-"+java.util.UUID.randomUUID()+".db"
+        Records(context,file).use { db ->
+            db.save(Project(0,"first",emptyList()))
+            db.save(Project(0,"second",emptyList()))
+            val (first,second)=db.projects()
+            val a=db.record(first.id,61000)
+            val b=db.record(first.id,119999)
+            val c=db.record(second.id,120050)
+            val d=db.record(first.id,120202)
+            assertEquals(60000L,a.time)
+            assertEquals(a.time,b.time)
+            assertTrue(db.entries().all { it.time%60000L==0L })
+            db.deleteRows(first.id,setOf(a.id,b.id,c.id))
+            assertEquals(setOf(c.id,d.id),db.entries().map { it.id }.toSet())
+            assertEquals(2,db.projects().size)
+        }
+        context.deleteDatabase(file)
+    }
+
     @Test fun encryptedPhotosAreOptionalAndRestorable() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val file="test-"+java.util.UUID.randomUUID()+".db"

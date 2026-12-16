@@ -28,21 +28,26 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
+@Composable
+internal fun SettingsPage(title:String,back:()->Unit,content:@Composable ColumnScope.()->Unit) {
+    val scroll=rememberScrollState()
+    Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
+        Header(title,back,scroll.canScrollBackward)
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top=16.dp,bottom=116.dp),
+            verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,openPrivacy: () -> Unit,scroll: ScrollState,themeColor: String,
-                            themeMode: String,colorChange: (String) -> Unit,modeChange: (String) -> Unit,
-                            languageChange: (UiLanguage) -> Unit) {
-    val lang = LocalLanguage.current
-    val context = LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start=22.dp,top=PageHeadingTop,end=22.dp,bottom=22.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        PageHeading(lang["设置"])
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SettingsHeading(Icons.Default.Palette, lang["外观"], lang["选择喜欢的颜色和显示方式"])
+internal fun AppearanceScreen(back:()->Unit,themeColor:String,themeMode:String,
+        colorChange:(String)->Unit,modeChange:(String)->Unit,languageChange:(UiLanguage)->Unit) {
+    val lang=LocalLanguage.current
+    val context=LocalContext.current
+    SettingsPage(lang["外观"],back) {
+        SettingsBlock {
                 Text(lang["主题颜色"], style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp),maxItemsInEachRow=5) {
                     listOf("系统", "紫色", "蓝色", "绿色", "橙色", "红色", "粉色", "青色", "靛色", "棕色").forEach { color ->
                         val swatch = if (color == "系统") { if (Build.VERSION.SDK_INT >= 31) remember(context) { dynamicLightColorScheme(context).primary } else appColors("紫色", false).primary } else swatchColor(color)
                         Surface(onClick = { colorChange(color) }, shape = CircleShape, color = swatch, modifier = Modifier.size(46.dp).semantics { contentDescription = if (color == "系统") lang["跟随系统颜色"] else lang[color] }) {
@@ -50,10 +55,14 @@ internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,openPri
                         }
                     }
                 }
+        }
+        SettingsBlock {
                 Text(lang["显示模式"], style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("跟随系统", "浅色", "深色").forEach { mode -> FilterChip(selected = themeMode == mode, onClick = { modeChange(mode) }, label = { Text(lang[mode]) }, leadingIcon = if (themeMode == mode) ({ Icon(Icons.Default.Check, null, Modifier.size(18.dp)) }) else null) }
                 }
+        }
+        SettingsBlock {
                 Text(lang["语言"], style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     UiLanguage.entries.forEach { option ->
@@ -67,6 +76,25 @@ internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,openPri
                         )
                     }
                 }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,openPrivacy: () -> Unit,openAppearance:()->Unit,scroll:ScrollState) {
+    val lang = LocalLanguage.current
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start=22.dp,top=PageHeadingTop,end=22.dp,bottom=22.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        PageHeading(lang["设置"])
+        Surface(onClick = openAppearance,
+            shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    SettingsHeading(Icons.Default.Palette, lang["外观"], lang["主题与语言"])
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Surface(onClick = openPrivacy,
@@ -117,9 +145,7 @@ private fun SettingsBlock(content: @Composable ColumnScope.() -> Unit) {
 internal fun BackupScreen(back:()->Unit,busy:Boolean,choose:(Transfer)->Unit,file:PickedFile?,
                           cancel:()->Unit,backup:(PickedFile,CharArray,Boolean)->Unit) {
     val lang=LocalLanguage.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
-        verticalArrangement=Arrangement.spacedBy(18.dp)) {
-        Header(lang["历史备份"],{if(!busy) back()})
+    SettingsPage(lang["历史备份"],{ if(!busy) back() }) {
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         else if(file==null) {
             SettingsBlock {
@@ -159,7 +185,6 @@ internal fun BackupScreen(back:()->Unit,busy:Boolean,choose:(Transfer)->Unit,fil
                 TextButton(onClick=cancel,modifier=Modifier.fillMaxWidth()) { Text(lang["取消"]) }
             }
         }
-        Spacer(Modifier.height(100.dp))
     }
 }
 
@@ -183,22 +208,24 @@ private fun OptionRow(label:String,checked:Boolean,change:(Boolean)->Unit) {
 internal fun PrivacyScreen(host:MainActivity,back:()->Unit) {
     val lang=LocalLanguage.current
     val settings=remember { host.getSharedPreferences("settings",android.content.Context.MODE_PRIVATE) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
-        Header(lang["隐私安全"],back)
-        SettingsBlock {
-            listOf("app_lock" to "应用锁","block_capture" to "禁止截屏和录屏",
-                "tile_lock" to "锁屏快捷记录需解锁","hide_preview" to "隐藏后台预览").forEachIndexed { i,(key,label) ->
-                var checked by remember(key) { mutableStateOf(settings.getBoolean(key,true)) }
-                if(i>0) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
-                OptionRow(lang[label],checked) {
-                    checked=it
-                    settings.edit().putBoolean(key,it).apply()
-                    host.applyPrivacy()
-                }
+    SettingsPage(lang["隐私安全"],back) {
+        @Composable fun Toggle(key:String,label:String) {
+            var checked by remember(key) { mutableStateOf(settings.getBoolean(key,true)) }
+            OptionRow(lang[label],checked) {
+                checked=it
+                settings.edit().putBoolean(key,it).apply()
+                host.applyPrivacy()
             }
+        }
+        SettingsBlock {
+            Toggle("app_lock","应用锁")
+            Toggle("tile_lock","锁屏快捷记录需解锁")
+        }
+        SettingsBlock {
+            Toggle("block_capture","禁止截屏和录屏")
+            Toggle("hide_preview","隐藏后台预览")
         }
         Text(lang["禁止截屏时，系统也可能隐藏后台预览。"],style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         FilledTonalButton(onClick={host.lock()},modifier=Modifier.fillMaxWidth()) { Text(lang["立即锁定"]) }
-        Spacer(Modifier.height(100.dp))
     }
 }

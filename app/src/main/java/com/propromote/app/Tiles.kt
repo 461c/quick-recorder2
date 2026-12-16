@@ -103,13 +103,11 @@ internal fun TileSettings(projects:List<Project>,back:()->Unit) {
         selected[choosing]=id
         choosing=0
     }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(22.dp,22.dp,22.dp,116.dp),
-        verticalArrangement=Arrangement.spacedBy(16.dp)) {
-        item { Header(lang["控制中心"],back) }
-        item { Text(lang["绑定项目后，在系统快捷设置中添加对应开关。点一次就记录一次。"],
-            color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium) }
-        if(projects.isEmpty()) item { Text(lang["请先在首页创建项目"]) }
-        items(3) { index ->
+    SettingsPage(lang["控制中心"],back) {
+        Text(lang["绑定项目后，在系统快捷设置中添加对应开关。点一次就记录一次。"],
+            color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
+        if(projects.isEmpty()) Text(lang["请先在首页创建项目"])
+        repeat(3) { index ->
             val slot=index+1
             val project=projects.firstOrNull { it.id==selected[slot] }
             Surface(shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {

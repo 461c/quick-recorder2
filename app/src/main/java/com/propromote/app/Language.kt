@@ -18,6 +18,13 @@ internal enum class UiLanguage(val tag: String, val label: String) {
 }
 
 private val translations = mapOf(
+    "选择" to Pair("選擇","Choice"),
+    "评价" to Pair("評價","Rating"),
+    "允许多选" to Pair("允許多選","Allow multiple"),
+    "主题与语言" to Pair("主題與語言","Theme and language"),
+    "已选 %d 条" to Pair("已選 %d 筆","%d selected"),
+    "删除所选记录" to Pair("刪除所選紀錄","Delete selected entries"),
+    "将删除 %d 条记录及其图片，无法撤销。" to Pair("將刪除 %d 筆紀錄及圖片，無法復原。","This will permanently delete %d entries and their photos."),
     "隐私安全" to Pair("隱私安全","Privacy"),
     "访问与显示保护" to Pair("存取與顯示保護","Access and display"),
     "应用锁" to Pair("應用程式鎖","App lock"),

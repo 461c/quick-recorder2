@@ -1,6 +1,7 @@
 package com.propromote.app
 
 import androidx.compose.animation.*
+import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -57,14 +58,14 @@ internal fun SettingsHeading(icon: androidx.compose.ui.graphics.vector.ImageVect
 }
 
 @Composable
-internal fun SectionCard(title: String, modifier: Modifier = Modifier, flush: Boolean = false, edit: (() -> Unit)? = null, swap: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun SectionCard(title: String, modifier: Modifier = Modifier, flush: Boolean = false, edit: (() -> Unit)? = null, swap: (() -> Unit)? = null, mirrored:Boolean=false, content: @Composable ColumnScope.() -> Unit) {
     Card(modifier = modifier, shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().background(LocalCardHeaderColor.current).padding(start = 22.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f).padding(vertical=16.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 if(swap != null) IconButton(onClick=swap) {
-                    Icon(Icons.Default.SwapHoriz,LocalLanguage.current["切换今日与最近记录"],tint=MaterialTheme.colorScheme.onPrimaryContainer)
+                    Icon(Icons.Default.SwapHoriz,LocalLanguage.current["切换今日与最近记录"],modifier=Modifier.scale(if(mirrored) -1f else 1f,1f),tint=MaterialTheme.colorScheme.onPrimaryContainer)
                 }
                 if(edit != null) IconButton(onClick=edit) { Icon(Icons.Default.Edit, LocalLanguage.current["编辑"],tint=MaterialTheme.colorScheme.onPrimaryContainer) }
 

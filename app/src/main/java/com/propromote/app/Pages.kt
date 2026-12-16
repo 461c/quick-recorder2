@@ -52,7 +52,8 @@ internal fun LazyListScope.spacedItem(key:String?=null,content:@Composable ()->U
 }
 
 // Use a single visual card while composing only the rows in view.
-internal fun LazyListScope.recordSection(rows:List<Entry>,projects:List<Project>,open:(Entry)->Unit,title:String="所有记录") {
+@OptIn(ExperimentalFoundationApi::class)
+internal fun LazyListScope.recordSection(rows:List<Entry>,projects:List<Project>,open:(Entry)->Unit,selected:Set<Long>,toggle:(Long)->Unit,title:String="所有记录") {
     spacedItem(key="records-title") {
         Surface(shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),color=LocalCardHeaderColor.current) {
             Text(LocalLanguage.current[title],Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=16.dp),
@@ -67,15 +68,22 @@ internal fun LazyListScope.recordSection(rows:List<Entry>,projects:List<Project>
     }
     itemsIndexed(rows,key={_,e -> "record-"+e.id }) { index,e ->
         val project=projects.first { it.id==e.project }
-        Surface(onClick={open(e)},shape=if(index==rows.lastIndex) bottom else androidx.compose.ui.graphics.RectangleShape,
-            color=MaterialTheme.colorScheme.surfaceContainerLow) {
-            ProjectRow(project,e.local().format(DateTimeFormatter.ofPattern("yyyy-MM-dd  HH:mm:ss")),true)
+        val marked=e.id in selected
+        Surface(shape=if(index==rows.lastIndex) bottom else androidx.compose.ui.graphics.RectangleShape,
+            color=if(marked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
+            Box(Modifier.fillMaxWidth().combinedClickable(
+                onLongClick={toggle(e.id)},
+                onClick={if(selected.isEmpty()) open(e) else toggle(e.id)}
+            )) {
+                ProjectRow(project,e.local().format(DateTimeFormatter.ofPattern("yyyy-MM-dd  HH:mm")),
+                    arrow=selected.isEmpty(),checked=if(selected.isEmpty()) null else marked)
+            }
         }
     }
 }
 
 @Composable
-internal fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false,edit:(()->Unit)?=null) {
+internal fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false,checked:Boolean?=null,edit:(()->Unit)?=null) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=16.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
@@ -87,21 +95,23 @@ internal fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false,edit:(()->
             Text(subtitle,style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
         }
         if(edit!=null) IconButton(onClick=edit) { Icon(Icons.Default.Edit,LocalLanguage.current["编辑"],tint=colors.primary) }
+        if(checked!=null) Checkbox(checked,onCheckedChange=null)
         if(arrow) Icon(Icons.Default.ChevronRight,null,tint=colors.onSurfaceVariant)
     }
 }
 
 @Composable
-internal fun Header(title:String,back:()->Unit,actions:@Composable RowScope.()->Unit={}) {
+internal fun Header(title:String,back:()->Unit,scrolled:Boolean=false,actions:@Composable RowScope.()->Unit={}) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         IconButton(onClick=back) { Icon(Icons.AutoMirrored.Filled.ArrowBack,LocalLanguage.current["返回"]) }
         Text(title,Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
         actions()
     }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(if(scrolled) MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f) else Color.Transparent))
 }
 
 @Composable
-internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,back:()->Unit,open:(Entry)->Unit,remove:()->Unit,save:(Project)->Unit) {
+internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,back:()->Unit,open:(Entry)->Unit,deleteRows:(Set<Long>)->Unit,remove:()->Unit,save:(Project)->Unit) {
     val lang=LocalLanguage.current
     var name by remember { mutableStateOf(p.name) }
     var emoji by remember { mutableStateOf(p.emoji) }
@@ -110,18 +120,22 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
     var deleting by rememberSaveable { mutableStateOf(false) }
     val duplicate=projects.any { it.id!=p.id && it.name==name.trim() }
     val rows=remember(entries,p.id) { entries.filter { it.project==p.id } }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp,22.dp,20.dp,116.dp)) {
-        item {
-            Header(lang["项目"],back) {
-                if(p.id!=0L) IconButton(onClick={deleting=true}) {
-                    Icon(Icons.Default.DeleteOutline,lang["删除项目"])
-                }
+    val scroll=rememberLazyListState()
+    var selected by remember { mutableStateOf(emptySet<Long>()) }
+    fun toggle(id:Long) { selected=if(id in selected) selected-id else selected+id }
+    fun leave() { if(selected.isEmpty()) back() else selected=emptySet() }
+    BackHandler(selected.isNotEmpty()) { selected=emptySet() }
+    Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
+        Header(if(selected.isEmpty()) lang["项目"] else lang["已选 %d 条"].format(selected.size),::leave,scroll.canScrollBackward) {
+            if(p.id!=0L) IconButton(onClick={deleting=true}) {
+                Icon(Icons.Default.DeleteOutline,lang[if(selected.isEmpty()) "删除项目" else "删除所选记录"])
             }
         }
+        LazyColumn(Modifier.fillMaxSize(),state=scroll,contentPadding=PaddingValues(bottom=116.dp)) {
         spacedItem {
             Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
                 if(!editing) {
-                    ProjectRow(p,p.fields.joinToString(" · ").ifBlank { lang["仅计次"] },edit={editing=true})
+                    ProjectRow(p,p.fields.joinToString(" · ").ifBlank { lang["仅计次"] },edit=if(selected.isEmpty()) ({editing=true}) else null)
                 } else Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 val focus=remember { FocusRequester() }
                 LaunchedEffect(focus) { focus.requestFocus() }
@@ -138,9 +152,18 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
                 }
             }
         }
-        if(p.id!=0L) recordSection(rows,projects,open)
+        if(p.id!=0L) recordSection(rows,projects,open,selected,::toggle)
+        }
     }
-    if(deleting) AlertDialog(
+    if(deleting && selected.isNotEmpty()) AlertDialog(
+        onDismissRequest={deleting=false},
+        title={Text(lang["删除所选记录"])},
+        text={Text(lang["将删除 %d 条记录及其图片，无法撤销。"].format(selected.size))},
+        confirmButton={TextButton(onClick={deleteRows(selected); selected=emptySet(); deleting=false}) {
+            Text(lang["删除"],color=MaterialTheme.colorScheme.error)
+        }},
+        dismissButton={TextButton(onClick={deleting=false}) { Text(lang["取消"]) }}
+    ) else if(deleting) AlertDialog(
         onDismissRequest={deleting=false},
         title={Text(lang["删除项目"]+" · "+p.name)},
         text={Text(lang["同时删除 %d 条记录并解除快捷开关绑定。此操作无法撤销。"].format(rows.size))},
@@ -155,7 +178,7 @@ private fun pickTime(context:Context,theme:Int,e:Entry,save:(Entry)->Unit) {
     val t=e.local()
     DatePickerDialog(context,theme,{ _,year,month,day ->
         TimePickerDialog(context,theme,{ _,hour,minute ->
-            val time=LocalDate.of(year,month+1,day).atTime(hour,minute,t.second).atZone(t.zone)
+            val time=LocalDate.of(year,month+1,day).atTime(hour,minute).atZone(t.zone)
             save(e.copy(time=time.toInstant().toEpochMilli()))
         },t.hour,t.minute,android.text.format.DateFormat.is24HourFormat(context)).apply { if(context.getSharedPreferences("settings",Context.MODE_PRIVATE).getBoolean("block_capture",true)) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }.show()
     },t.year,t.monthValue-1,t.dayOfMonth).apply { if(context.getSharedPreferences("settings",Context.MODE_PRIVATE).getBoolean("block_capture",true)) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }.show()
@@ -172,17 +195,17 @@ internal fun Detail(e:Entry,p:Project,theme:Int,db:Records,host:MainActivity,bac
     val locale=Locale.forLanguageTag(lang.tag)
     val date=t.format(DateTimeFormatter.ofPattern(if(lang==UiLanguage.ENGLISH) "EEE, MMM d, yyyy" else "yyyy 年 M 月 d 日  EEEE",locale))
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
-        Header(p.name,back) {
+        val scroll=rememberLazyListState()
+        Header(p.name,back,scroll.canScrollBackward) {
             IconButton(onClick={deleting=true}) { Icon(Icons.Default.DeleteOutline,lang["删除"]) }
         }
-        LazyColumn(verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(top=14.dp,bottom=116.dp)) {
+        LazyColumn(state=scroll,verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(top=14.dp,bottom=116.dp)) {
             item {
                 SectionCard(lang["时间"],edit={pickTime(context,theme,e,save)}) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment=Alignment.Bottom) {
                                 Text(t.format(DateTimeFormatter.ofPattern("HH:mm")),style=MaterialTheme.typography.displayMedium,color=colors.primary)
-                                Text(t.format(DateTimeFormatter.ofPattern(":ss")),Modifier.padding(bottom=6.dp),style=MaterialTheme.typography.headlineSmall,color=colors.primary.copy(alpha=.65f))
                             }
                             Text(date,style=MaterialTheme.typography.bodyMedium,color=colors.onSurfaceVariant)
                         }
@@ -191,11 +214,24 @@ internal fun Detail(e:Entry,p:Project,theme:Int,db:Records,host:MainActivity,bac
                 }
             }
             items((p.fields+e.values.keys+e.photos.keys).distinct()) { key ->
-                SectionCard(key,edit={field=key}) {
+                val photoField=p.specs[key]?.kind==Kind.PHOTO || key in e.photos
+                val editField:()->Unit={ if(photoField) host.pickImage(e.id,key) else field=key }
+                SectionCard(key,edit=editField) {
                     val value=e.values[key].orEmpty()
                     val image=e.photos[key]
                     val kind=p.specs[key]?.kind
-                    if(image!=null) PhotoPreview(db,image,key)
+                    if(photoField) {
+                        Box(Modifier.fillMaxWidth().clickable(onClick=editField),contentAlignment=Alignment.Center) {
+                            if(image!=null) PhotoPreview(db,image,key)
+                            else Row(Modifier.padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Icon(Icons.Default.AddPhotoAlternate,null,tint=colors.primary)
+                                Spacer(Modifier.width(8.dp))
+                                Text(lang["选择图片"],color=colors.primary)
+                            }
+                        }
+                        if(image!=null) TextButton(onClick={save(e.copy(photos=e.photos-key))}) { Text(lang["移除图片"]) }
+                        if(value.isNotEmpty()) Text(value)
+                    }
                     else if(value.isEmpty()) Text(lang["未填写"],color=colors.onSurfaceVariant)
                     else if(kind==Kind.STARS && (value.toIntOrNull() ?: 0) in 1..5) {
                         Row { repeat(5) { i ->
@@ -264,8 +300,9 @@ internal fun DayPage(date:LocalDate,entries:List<Entry>,projects:List<Project>,b
     val format=DateTimeFormatter.ofPattern(if(lang==UiLanguage.ENGLISH) "MMM d, yyyy" else "yyyy年M月d日",Locale.forLanguageTag(lang.tag))
     val rows=remember(date,entries) { entriesOn(date,entries) }
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
-        Header(date.format(format),back)
-        LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(top=14.dp,bottom=116.dp),
+        val scroll=rememberLazyListState()
+        Header(date.format(format),back,scroll.canScrollBackward)
+        LazyColumn(Modifier.fillMaxSize(),state=scroll,contentPadding=PaddingValues(top=14.dp,bottom=116.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
             if(rows.isEmpty()) item {
                 Text(lang["这里还没有记录"],Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -273,7 +310,7 @@ internal fun DayPage(date:LocalDate,entries:List<Entry>,projects:List<Project>,b
             items(rows,key={it.id}) { row ->
                 val owner=projects.first { it.id==row.project }
                 Surface(onClick={open(row)},shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
-                    ProjectRow(owner,row.local().format(DateTimeFormatter.ofPattern("HH:mm:ss")),true)
+                    ProjectRow(owner,row.local().format(DateTimeFormatter.ofPattern("HH:mm")),true)
                 }
             }
         }

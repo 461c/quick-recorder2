@@ -11,6 +11,8 @@ data class Entry(val id: Long, val project: Long, val time: Long, val values: Ma
     fun local() = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
 }
 
+internal fun minuteOf(time:Long)=Math.floorDiv(time,60000L)*60000L
+
 fun week(days: List<LocalDate>, today: LocalDate): List<Int> {
     val counts = days.groupingBy { it }.eachCount()
     return (6L downTo 0L).map { counts[today.minusDays(it)] ?: 0 }
@@ -64,11 +66,11 @@ class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHel
     }
     fun entries()=read("entries") { id,data ->
         val fields=data.getJSONObject("values")
-        Entry(id,data.getLong("project"),data.getLong("time"),fields.keys().asSequence().associateWith {fields.getString(it)},photoRefs(data))
+        Entry(id,data.getLong("project"),minuteOf(data.getLong("time")),fields.keys().asSequence().associateWith {fields.getString(it)},photoRefs(data))
     }.sortedWith(compareByDescending<Entry>{it.time}.thenByDescending{it.id})
 
     private fun projectData(p:Project)=JSONObject().put("name",p.name).put("emoji",p.emoji).put("fields",JSONArray(p.fields)).put("specs",encodeSpecs(p.specs))
-    private fun entryData(e:Entry)=JSONObject().put("project",e.project).put("time",e.time).put("values",JSONObject(e.values)).put("photos",JSONObject(e.photos))
+    private fun entryData(e:Entry)=JSONObject().put("project",e.project).put("time",minuteOf(e.time)).put("values",JSONObject(e.values)).put("photos",JSONObject(e.photos))
     fun save(p:Project) {
         val db=writableDatabase
         db.beginTransaction()
@@ -84,10 +86,18 @@ class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHel
         db.beginTransaction()
         try {
             check(db.rawQuery("SELECT 1 FROM projects WHERE id=?",arrayOf(project.toString())).use { it.moveToFirst() })
-            val e=Entry(0,project,now,emptyMap())
+            val e=Entry(0,project,minuteOf(now),emptyMap())
             val id=insert(db,"entries",entryData(e))
             db.setTransactionSuccessful()
             return e.copy(id=id)
+        } finally { db.endTransaction() }
+    }
+    fun deleteRows(project:Long,ids:Set<Long>) {
+        val db=writableDatabase
+        db.beginTransaction()
+        try {
+            entries().filter { it.project==project && it.id in ids }.forEach { delete(it) }
+            db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
     fun deleteProject(id:Long) {
@@ -222,7 +232,7 @@ class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHel
                 val time=obj.getLong("time")
                 require(time in -62135596800000L..253402300799999L)
                 val photos=photoRefs(obj).mapValues { requireNotNull(files.remove(it.value)) }
-                insert(db,"entries",JSONObject().put("photos",JSONObject(photos)).put("project",ids.getValue(obj.getLong("project"))).put("time",time).put("values",data))
+                insert(db,"entries",JSONObject().put("photos",JSONObject(photos)).put("project",ids.getValue(obj.getLong("project"))).put("time",minuteOf(time)).put("values",data))
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }

@@ -39,7 +39,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
 private enum class Page(val depth:Int) {
-    ROOT(0), DAY(1), PROJECT(1), PRIVACY(1), BACKUP(1), TILES(1), ENTRY(2)
+    ROOT(0), APPEARANCE(1), DAY(1), PROJECT(1), PRIVACY(1), BACKUP(1), TILES(1), ENTRY(2)
 }
 
 internal enum class Transfer { EXPORT, IMPORT, LEGACY }
@@ -172,6 +172,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
     var themeColor by remember { mutableStateOf(prefs.getString("theme_color","系统") ?: "系统") }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode","跟随系统") ?: "跟随系统") }
     var lang by remember { mutableStateOf(UiLanguage.entries.firstOrNull { it.tag==prefs.getString("language","") } ?: UiLanguage.SIMPLIFIED) }
+    var appearance by rememberSaveable { mutableStateOf(false) }
     var privacy by rememberSaveable { mutableStateOf(false) }
     var tiles by rememberSaveable { mutableStateOf(false) }
     var backup by remember { mutableStateOf(picked!=null) }
@@ -239,12 +240,13 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
     }
 
     var navigationEpoch by remember { mutableIntStateOf(0) }
-    val subPage = day!=null || entry!=null || project!=null || backup || tiles || privacy
+    val subPage = day!=null || entry!=null || project!=null || backup || tiles || privacy || appearance
     fun back() {
         when {
             entryId!=0L -> entryId=0L
             day!=null -> day=null
             project!=null -> project=null
+            appearance -> appearance=false
             privacy -> privacy=false
             tiles -> tiles=false
             backup -> if(!busy) { clearFile(); backup=false }
@@ -260,6 +262,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
         clearFile()
         backup=false
         tiles=false
+        appearance=false
         privacy=false
         navigationEpoch++
         tab=index
@@ -310,6 +313,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     entry!=null -> Page.ENTRY
                     day!=null -> Page.DAY
                     project!=null -> Page.PROJECT
+                    appearance -> Page.APPEARANCE
                     privacy -> Page.PRIVACY
                     tiles -> Page.TILES
                     backup -> Page.BACKUP
@@ -357,7 +361,12 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     page==Page.PROJECT -> {
                         val initial = remember { project } ?: return@AnimatedContent
                         pageState.SaveableStateProvider("project-"+initial.id) {
-                        ProjectPage(initial,projects,entries,::back,::open,remove={
+                        ProjectPage(initial,projects,entries,::back,::open,deleteRows={ ids ->
+                            queue.trySend {
+                                withContext(Dispatchers.IO) { db.deleteRows(initial.id,ids) }
+                                entries=entries.filterNot { it.project==initial.id && it.id in ids }
+                            }
+                        },remove={
                             project=null
                             snackbar.currentSnackbarData?.dismiss()
                             queue.trySend {
@@ -377,6 +386,10 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     }
                         }
                     }
+                    page==Page.APPEARANCE -> AppearanceScreen(::back,themeColor,themeMode,
+                        { themeColor=it; prefs.edit().putString("theme_color",it).apply() },
+                        { themeMode=it; prefs.edit().putString("theme_mode",it).apply() },
+                        { lang=it; prefs.edit().putString("language",it.tag).apply() })
                     page==Page.PRIVACY -> PrivacyScreen(host,::back)
                     page==Page.TILES -> TileSettings(projects,::back)
                     page==Page.BACKUP -> BackupScreen(::back,busy,host::choose,picked,clearFile) { file, password, includeImages ->
@@ -407,10 +420,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                             } finally { password.fill(0.toChar()); busy=false }
                         }
                     }
-                    tab==2 -> SettingsScreen({backup=true},{tiles=true},{privacy=true},settingsScroll,themeColor,themeMode,
-                        { themeColor=it; prefs.edit().putString("theme_color",it).apply() },
-                        { themeMode=it; prefs.edit().putString("theme_mode",it).apply() },
-                        { lang=it; prefs.edit().putString("language",it.tag).apply() })
+                    tab==2 -> SettingsScreen({backup=true},{tiles=true},{privacy=true},{appearance=true},settingsScroll)
                     else -> pageState.SaveableStateProvider("root") {
                     LazyColumn(Modifier.fillMaxSize(),state=listState,
                         contentPadding=PaddingValues(18.dp,PageHeadingTop,18.dp,116.dp),
@@ -429,13 +439,13 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                                     },label="首页概览"
                                 ) { showRecent ->
                                     val title=if(showRecent) lang["最近记录"] else lang["今天"]+"  ·  "+today.format(DateTimeFormatter.ofPattern("MM / dd"))
-                                    SectionCard(title,flush=showRecent,swap={recent=!recent}) {
+                                    SectionCard(title,flush=showRecent,mirrored=showRecent,swap={recent=!recent}) {
                                         if(showRecent) {
                                             if(entries.isEmpty()) Text(lang["这里还没有记录"],Modifier.padding(22.dp),color=colors.onSurfaceVariant)
                                             entries.take(2).forEach { row ->
                                                 val owner=projects.first { it.id==row.project }
                                                 Surface(onClick={open(row)},color=Color.Transparent) {
-                                                    ProjectRow(owner,row.local().format(DateTimeFormatter.ofPattern("yyyy-MM-dd  HH:mm:ss")),true)
+                                                    ProjectRow(owner,row.local().format(DateTimeFormatter.ofPattern("yyyy-MM-dd  HH:mm")),true)
                                                 }
                                             }
                                         } else {
