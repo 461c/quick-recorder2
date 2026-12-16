@@ -1,6 +1,5 @@
 package com.propromote.app
 
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -108,18 +107,13 @@ internal fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false,checked:Bo
 
 @Composable
 internal fun Header(title:String,back:()->Unit,scrolled:Boolean=false,actions:@Composable RowScope.()->Unit={}) {
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) {
         IconButton(onClick=back) { Icon(Icons.AutoMirrored.Filled.ArrowBack,LocalLanguage.current["返回"]) }
         Text(title,Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
         actions()
     }
-    val line=MaterialTheme.colorScheme.onSurface
-    val opacity by animateFloatAsState(if(scrolled) .10f else 0f,tween(135),label="标题分隔线")
-    Spacer(Modifier.fillMaxWidth().height(1.dp).drawBehind {
-        val edge=20.dp.toPx()
-        drawLine(line.copy(alpha=opacity),androidx.compose.ui.geometry.Offset(-edge,0f),
-            androidx.compose.ui.geometry.Offset(size.width+edge,0f),strokeWidth=1f)
-    })
+    val opacity by animateFloatAsState(if(scrolled) .24f else 0f,tween(170),label="标题分隔线")
+    HorizontalDivider(thickness=1.dp,color=MaterialTheme.colorScheme.onSurface.copy(alpha=opacity))
 }
 
 @Composable
@@ -138,13 +132,13 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
     fun toggle(id:Long) { selected=if(id in selected) selected-id else selected+id }
     fun leave() { if(selected.isEmpty()) back() else selected=emptySet() }
     BackHandler(selected.isNotEmpty()) { selected=emptySet() }
-    Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(top=8.dp)) {
         Header(if(selected.isEmpty()) lang["项目"] else lang["已选 %d 条"].format(selected.size),::leave,scroll.canScrollBackward) {
             if(p.id!=0L) IconButton(onClick={deleting=true}) {
                 Icon(Icons.Default.DeleteOutline,lang[if(selected.isEmpty()) "删除项目" else "删除所选记录"])
             }
         }
-        LazyColumn(Modifier.fillMaxSize().onGloballyPositioned { viewportTop=it.positionInRoot().y },state=scroll,contentPadding=PaddingValues(bottom=116.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal=20.dp).onGloballyPositioned { viewportTop=it.positionInRoot().y },state=scroll,contentPadding=PaddingValues(bottom=116.dp)) {
         spacedItem {
             Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
                 if(!editing) {
@@ -209,12 +203,12 @@ internal fun Detail(e:Entry,p:Project,theme:Int,db:Records,host:MainActivity,bac
     val t=e.local()
     val locale=Locale.forLanguageTag(lang.tag)
     val date=t.format(DateTimeFormatter.ofPattern(if(lang==UiLanguage.ENGLISH) "EEE, MMM d, yyyy" else "yyyy 年 M 月 d 日  EEEE",locale))
-    Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(top=8.dp)) {
         val scroll=rememberLazyListState()
         Header(p.name,back,scroll.canScrollBackward) {
             IconButton(onClick={deleting=true}) { Icon(Icons.Default.DeleteOutline,lang["删除"]) }
         }
-        LazyColumn(state=scroll,verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(top=14.dp,bottom=116.dp)) {
+        LazyColumn(Modifier.padding(horizontal=20.dp),state=scroll,verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(top=14.dp,bottom=116.dp)) {
             item {
                 SectionCard(lang["时间"],edit={pickTime(context,theme,e,save)}) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -315,12 +309,13 @@ internal fun DayPage(date:LocalDate,unit:Int,entries:List<Entry>,projects:List<P
     val pattern=if(lang==UiLanguage.ENGLISH) listOf("MMM d, yyyy","MMMM yyyy","yyyy") else listOf("yyyy年M月d日","yyyy年M月","yyyy年")
     val format=DateTimeFormatter.ofPattern(pattern[unit],Locale.forLanguageTag(lang.tag))
     val rows=remember(date,unit,entries) { entriesInRange(date,unit,entries) }
-    Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
+    val showShare=remember(rows,unit) { rows.isNotEmpty() && (unit!=0 || rows.any { it.project!=rows.first().project }) }
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(top=8.dp)) {
         val scroll=rememberLazyListState()
         Header(date.format(format),back,scroll.canScrollBackward)
-        LazyColumn(Modifier.fillMaxSize(),state=scroll,contentPadding=PaddingValues(top=14.dp,bottom=116.dp),
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal=20.dp),state=scroll,contentPadding=PaddingValues(top=14.dp,bottom=116.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            if(rows.isNotEmpty()) item { ShareCard(rows,projects) }
+            if(showShare) item { ShareCard(rows,projects) }
             if(rows.isEmpty()) item {
                 Text(lang["这里还没有记录"],Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
             }

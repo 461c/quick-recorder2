@@ -31,9 +31,9 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun SettingsPage(title:String,back:()->Unit,content:@Composable ColumnScope.()->Unit) {
     val scroll=rememberScrollState()
-    Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(top=8.dp)) {
         Header(title,back,scroll.canScrollBackward)
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top=16.dp,bottom=116.dp),
+        Column(Modifier.fillMaxSize().padding(horizontal=20.dp).verticalScroll(scroll).padding(top=16.dp,bottom=116.dp),
             verticalArrangement=Arrangement.spacedBy(16.dp),content=content)
     }
 }
@@ -84,7 +84,7 @@ internal fun AppearanceScreen(back:()->Unit,themeColor:String,themeMode:String,
 internal fun SettingsScreen(openBackup: () -> Unit,openPrivacy: () -> Unit,openAppearance:()->Unit,openWidgets:()->Unit,scroll:ScrollState) {
     val lang = LocalLanguage.current
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start=22.dp,top=PageHeadingTop,end=22.dp,bottom=22.dp),
+    Column(Modifier.fillMaxSize().statusBarBlur().verticalScroll(scroll).statusBarsPadding().padding(start=22.dp,top=PageHeadingTop,end=22.dp,bottom=22.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         PageHeading(lang["设置"])
         Surface(onClick = openAppearance,

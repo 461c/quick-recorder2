@@ -41,7 +41,7 @@ internal fun FloatingNavItem(label: String, icon: androidx.compose.ui.graphics.v
     }
 }
 
-internal val PageHeadingTop = 28.dp
+internal val PageHeadingTop = 14.dp
 
 @Composable
 internal fun PageHeading(title: String) {

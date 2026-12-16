@@ -21,7 +21,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
@@ -303,7 +302,8 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
             LocalCardHeaderColor provides if (dark) colorScheme.primaryContainer else lerp(colorScheme.primaryContainer, colorScheme.primary, .08f)
         ) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        Scaffold(snackbarHost = { SnackbarHost(snackbar,Modifier.padding(bottom=88.dp)) }, containerColor = MaterialTheme.colorScheme.surface) { padding ->
+        Scaffold(contentWindowInsets=WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Horizontal+WindowInsetsSides.Bottom),snackbarHost = { SnackbarHost(snackbar,Modifier.padding(bottom=88.dp)) }, containerColor = MaterialTheme.colorScheme.surface) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
 
                 val colors = MaterialTheme.colorScheme
@@ -329,9 +329,9 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     else -> Page.ROOT
                 }
                 val travel = with(LocalDensity.current) { 32.dp.roundToPx() }
-                if(unavailable) Text(lang["无法解锁本机数据，请勿卸载或清除数据"],Modifier.padding(32.dp))
-                else if(!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
-                else AnimatedContent(targetState=destination,modifier=Modifier.fillMaxSize().navigationFade(!typing),
+                if(unavailable) Text(lang["无法解锁本机数据，请勿卸载或清除数据"],Modifier.statusBarsPadding().padding(32.dp))
+                else if(!ready) LinearProgressIndicator(Modifier.statusBarsPadding().fillMaxWidth())
+                else AnimatedContent(targetState=destination,modifier=Modifier.fillMaxSize(),
                     contentAlignment=Alignment.TopStart,transitionSpec={
                         val direction = targetState.depth.compareTo(initialState.depth)
                         if(direction==0) {
@@ -432,8 +432,8 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     }
                     tab==2 -> SettingsScreen({backup=true},{privacy=true},{appearance=true},{widgets=true},settingsScroll)
                     else -> pageState.SaveableStateProvider("root") {
-                    LazyColumn(Modifier.fillMaxSize(),state=listState,
-                        contentPadding=PaddingValues(18.dp,PageHeadingTop,18.dp,116.dp),
+                    LazyColumn(Modifier.fillMaxSize().statusBarBlur(),state=listState,
+                        contentPadding=PaddingValues(18.dp,WindowInsets.statusBars.asPaddingValues().calculateTopPadding()+PageHeadingTop,18.dp,116.dp),
                         verticalArrangement=Arrangement.spacedBy(if(tab==0) 16.dp else 0.dp)) {
                     item { PageHeading(lang[if(tab==0) "瞬记" else "统计"]) }
                     if(tab==0) {
@@ -525,10 +525,6 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     }
                 }
             }
-        }
-        Column(Modifier.align(Alignment.TopCenter)) {
-            Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(MaterialTheme.colorScheme.surface))
-            Box(Modifier.fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface, Color.Transparent))))
         }
         }
         }

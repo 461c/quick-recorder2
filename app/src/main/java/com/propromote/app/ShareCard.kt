@@ -1,5 +1,8 @@
 package com.propromote.app
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -41,7 +44,11 @@ internal fun ShareCard(rows:List<Entry>,projects:List<Project>) {
     }
     var hit by remember(owners,counts) { mutableStateOf<Pair<Int,Offset>?>(null) }
     var bounds by remember { mutableStateOf(IntSize.Zero) }
-    var bubble by remember { mutableStateOf(IntSize.Zero) }
+    val weights=owners.mapIndexed { i,p ->
+        key(p.id) {
+            animateFloatAsState(if(hit?.first==i) .465f else .39f,tween(235),label="环图扇区")
+        }
+    }
     LaunchedEffect(hit) { if(hit!=null) { kotlinx.coroutines.delay(3200); hit=null } }
     Surface(shape=RoundedCornerShape(28.dp),color=colors.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally) {
@@ -63,20 +70,26 @@ internal fun ShareCard(rows:List<Entry>,projects:List<Project>) {
                         val gap=if(counts.size==1) 0f else min(2f,sweep*.15f)
                         drawArc(palette[i],angle+gap/2,sweep-gap,false,center-Offset(radius,radius),
                             androidx.compose.ui.geometry.Size(radius*2,radius*2),
-                            style=Stroke(r*if(hit?.first==i) .48f else .39f))
+                            style=Stroke(r*weights[i].value))
                         angle+=sweep
                     }
                 }
-                hit?.let { (i,tap) ->
-                    val percent=100.0*counts[i]/total
-                    val label=if(percent<.1) "<0.1%" else "%.1f%%".format(percent)
-                    Surface(Modifier.offset {
-                        IntOffset((tap.x.toInt()-bubble.width/2).coerceIn(0,max(0,bounds.width-bubble.width)),
-                            (tap.y.toInt()-bubble.height-6.dp.roundToPx()).coerceAtLeast(0))
-                    }.onSizeChanged { bubble=it },shape=RoundedCornerShape(14.dp),color=colors.inverseSurface) {
-                        Column(Modifier.padding(horizontal=14.dp,vertical=9.dp)) {
-                            Text(owners[i].name,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium)
-                            Text(label+"   ·   "+lang["%d 次"].format(counts[i]),style=MaterialTheme.typography.titleSmall)
+                key(owners,counts) {
+                    Crossfade(targetState=hit,modifier=Modifier.fillMaxSize(),animationSpec=tween(195),label="占比提示") { selection ->
+                        if(selection!=null) {
+                            val (i,tap)=selection
+                            var bubble by remember { mutableStateOf(IntSize.Zero) }
+                            val percent=100.0*counts[i]/total
+                            val label=if(percent<.1) "<0.1%" else "%.1f%%".format(percent)
+                            Surface(Modifier.offset {
+                                IntOffset((tap.x.toInt()-bubble.width/2).coerceIn(0,max(0,bounds.width-bubble.width)),
+                                    (tap.y.toInt()-bubble.height-6.dp.roundToPx()).coerceAtLeast(0))
+                            }.onSizeChanged { bubble=it },shape=RoundedCornerShape(14.dp),color=colors.inverseSurface) {
+                                Column(Modifier.padding(horizontal=14.dp,vertical=9.dp)) {
+                                    Text(owners[i].name,maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelMedium)
+                                    Text(label+"   ·   "+lang["%d 次"].format(counts[i]),style=MaterialTheme.typography.titleSmall)
+                                }
+                            }
                         }
                     }
                 }
