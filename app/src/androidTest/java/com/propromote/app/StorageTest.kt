@@ -6,6 +6,45 @@ import org.junit.Assert.*
 import java.io.ByteArrayOutputStream
 
 class StorageTest {
+    @Test fun defaultsReorderAndPixels() {
+        assertEquals(fieldKey("",Kind.SINGLE),fieldKey("  ",Kind.MULTI))
+        val defaults=listOf(Kind.TEXT,Kind.PHOTO,Kind.STARS,Kind.SINGLE).map { fieldKey("",it) }
+        assertEquals(4,defaults.distinct().size)
+        assertEquals("Text",fieldTitle(defaults.first(),UiLanguage.ENGLISH))
+        assertEquals("文字",fieldTitle(defaults.first(),UiLanguage.TRADITIONAL))
+        assertEquals("文本",fieldTitle("文本",UiLanguage.ENGLISH))
+        for(year in listOf(2023,2024,2028,2012)) {
+            val days=pixelWeeks(year).flatten().filterNotNull()
+            val start=java.time.LocalDate.of(year,1,1)
+            assertEquals(List(start.lengthOfYear()) { start.plusDays(it.toLong()) },days)
+        }
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val file="test-"+java.util.UUID.randomUUID()+".db"
+        try {
+            Records(context,file).use { db ->
+                db.save(Project(0,"A",defaults))
+                db.save(Project(0,"B",emptyList()))
+                db.save(Project(0,"C",emptyList()))
+                val first=db.projects().first()
+                db.update(db.record(first.id,60000).copy(values=mapOf(defaults.first() to "memo")))
+                val order=orderedProjects(db.projects(),0,2)
+                db.reorder(order.map { it.id })
+                db.save(first.copy(name="D"))
+            }
+            Records(context,file).use { db ->
+                assertEquals(listOf("B","C","D"),db.projects().map { it.name })
+                assertEquals(defaults,db.projects().last().fields)
+                assertEquals("memo",db.entries().single().values[defaults.first()])
+                val json=db.exportJson()
+                db.projects().forEach { db.deleteProject(it.id) }
+                db.restore(json)
+                assertEquals(listOf("B","C","D"),db.projects().map { it.name })
+                assertEquals(defaults,db.projects().last().fields)
+                assertEquals("memo",db.entries().single().values[defaults.first()])
+            }
+        } finally { context.deleteDatabase(file) }
+    }
+
     @Test fun ringRequiresTwoProjectsWithEntriesInScope() {
         val projects=listOf(Project(1,"A",emptyList()),Project(2,"B",emptyList()))
         val first=Entry(1,1,0,emptyMap())

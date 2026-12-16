@@ -26,6 +26,13 @@ internal fun projectShares(rows:List<Entry>,projects:List<Project>):Map<Long,Int
     return counts.filterKeys { it in ids }.takeIf { it.size>=2 }
 }
 
+internal fun projectColors(projects:List<Project>,colors:ColorScheme):Map<Long,Color> {
+    val dark=colors.surface.luminance()<.45f
+    return projects.sortedBy { it.id }.mapIndexed { i,p ->
+        p.id to if(i==0) colors.primary else Color.hsl((209f+i*137.508f)%360f,.55f,if(dark) .72f else .48f)
+    }.toMap()
+}
+
 @Composable
 internal fun ShareCard(shares:Map<Long,Int>,projects:List<Project>) {
     val lang=LocalLanguage.current
@@ -34,11 +41,8 @@ internal fun ShareCard(shares:Map<Long,Int>,projects:List<Project>) {
     if(owners.size<2) return
     val counts=owners.map { shares.getValue(it.id) }
     val sweeps=remember(counts) { ringSweeps(counts) }
-    val dark=colors.surface.luminance()<.45f
-    val palette=owners.map { p ->
-        val i=projects.indexOfFirst { it.id==p.id }
-        if(i==0) colors.primary else Color.hsl((209f+i*137.508f)%360f,.55f,if(dark) .72f else .48f)
-    }
+    val byId=remember(projects,colors) { projectColors(projects,colors) }
+    val palette=owners.map { byId.getValue(it.id) }
     Surface(shape=RoundedCornerShape(28.dp),color=colors.surfaceContainerLow) {
         Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Canvas(Modifier.fillMaxWidth().height(196.dp).semantics { contentDescription=lang["项目占比"] }) {

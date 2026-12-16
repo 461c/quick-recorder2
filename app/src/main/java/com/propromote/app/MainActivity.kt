@@ -474,31 +474,30 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                                     }
                                 }
                             }
-                            items(projects.chunked(2)) { pair ->
-                                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                                    pair.forEach { p ->
-                                        Surface(onClick={pageState.removeState("project-"+p.id); project=p},modifier=Modifier.weight(1f),shape=RoundedCornerShape(28.dp),color=colors.surfaceContainerLow) {
-                                            Column(Modifier.padding(16.dp)) {
-                                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                                                    Text(p.emoji,Modifier.weight(1f),style=MaterialTheme.typography.headlineMedium,maxLines=1)
-                                                    FilledTonalIconButton(onClick={
-                                                        val tappedAt=System.currentTimeMillis()
-                                                        queue.trySend {
-                                                            val e=withContext(Dispatchers.IO) { db.record(p.id,tappedAt) }
-                                                            entries=(listOf(e)+entries).sortedByDescending { it.time }
-                                                            snackbar.currentSnackbarData?.dismiss()
-                                                            scope.launch {
-                                                                if(snackbar.showSnackbar(lang["已记录"],lang["查看"],duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed && entries.any { it.id==e.id }) open(e)
-                                                            }
-                                                        }
-                                                    }) { Icon(Icons.Default.Add,lang["记录一次"]) }
-                                                }
-                                                Spacer(Modifier.height(14.dp))
-                                                Text(p.name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
-                                            }
+                            if(projects.isNotEmpty()) item(key="project-grid") {
+                                HomeGrid(projects,listState,open={ p ->
+                                    pageState.removeState("project-"+p.id)
+                                    project=p
+                                },reorder={ ordered ->
+                                    projects=ordered
+                                    queue.trySend {
+                                        try { withContext(Dispatchers.IO) { db.reorder(ordered.map { it.id }) } }
+                                        catch(e:Exception) {
+                                            projects=withContext(Dispatchers.IO) { db.projects() }
+                                            throw e
                                         }
                                     }
-                                    if(pair.size==1) Spacer(Modifier.weight(1f))
+                                }) { p,success ->
+                                    val tappedAt=System.currentTimeMillis()
+                                    queue.trySend {
+                                        val e=withContext(Dispatchers.IO) { db.record(p.id,tappedAt) }
+                                        entries=(listOf(e)+entries).sortedByDescending { it.time }
+                                        success()
+                                        snackbar.currentSnackbarData?.dismiss()
+                                        scope.launch {
+                                            if(snackbar.showSnackbar(lang["已记录"],lang["查看"],duration=SnackbarDuration.Short)==SnackbarResult.ActionPerformed && entries.any { it.id==e.id }) open(e)
+                                        }
+                                    }
                                 }
                             }
                     } else {
@@ -509,10 +508,13 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                                     }
                                 }
                             }
-                            if(shares!=null) spacedItem(key="share") { ShareCard(shares,projects) }
                             spacedItem(key="calendar-$filter") { ActivityCalendar(days,today) { openRange(it,0) } }
                             spacedItem(key="months-$filter") { PeriodChart(days,today,false) { openRange(it,1) } }
                             if(annual) spacedItem(key="years-$filter") { PeriodChart(days,today,true) { openRange(it,2) } }
+                            if(selected.isNotEmpty()) spacedItem(key="pixels-$filter") {
+                                YearPixels(selected,projects,today) { openRange(it,0) }
+                            }
+                            if(shares!=null) spacedItem(key="share") { ShareCard(shares,projects) }
                     }
                     }
                     }

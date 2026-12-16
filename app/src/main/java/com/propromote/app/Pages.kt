@@ -142,7 +142,7 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
         spacedItem {
             Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
                 if(!editing) {
-                    ProjectRow(p,p.fields.joinToString(" · ").ifBlank { lang["仅计次"] },canEdit=selected.isEmpty(),edit={editing=true})
+                    ProjectRow(p,p.fields.joinToString(" · ") { fieldTitle(it,lang) }.ifBlank { lang["仅计次"] },canEdit=selected.isEmpty(),edit={editing=true})
                 } else Column(Modifier.fillMaxWidth().padding(vertical=20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal=20.dp)) {
                 val focus=remember { FocusRequester() }
@@ -225,13 +225,13 @@ internal fun Detail(e:Entry,p:Project,theme:Int,db:Records,host:MainActivity,bac
             items((p.fields+e.values.keys+e.photos.keys).distinct()) { key ->
                 val photoField=p.specs[key]?.kind==Kind.PHOTO || key in e.photos
                 val editField:()->Unit={ if(photoField) host.pickImage(e.id,key) else field=key }
-                SectionCard(key,edit=editField,bodyClick=editField) {
+                SectionCard(fieldTitle(key,lang),edit=editField,bodyClick=editField) {
                     val value=e.values[key].orEmpty()
                     val image=e.photos[key]
                     val kind=p.specs[key]?.kind
                     if(photoField) {
                         Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
-                            if(image!=null) PhotoPreview(db,image,key)
+                            if(image!=null) PhotoPreview(db,image,fieldTitle(key,lang))
                             else Row(Modifier.padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Icon(Icons.Default.AddPhotoAlternate,null,tint=colors.primary)
                                 Spacer(Modifier.width(8.dp))
@@ -261,7 +261,7 @@ internal fun Detail(e:Entry,p:Project,theme:Int,db:Records,host:MainActivity,bac
     }
     field?.let { key ->
         val spec=p.specs[key] ?: FieldSpec(if(key in e.photos) Kind.PHOTO else Kind.TEXT)
-        ValueEditor(key,spec,e.values[key].orEmpty(),key in e.photos,
+        ValueEditor(fieldTitle(key,lang),spec,e.values[key].orEmpty(),key in e.photos,
             pick={field=null; host.pickImage(e.id,key)},close={field=null}) { draft ->
             save(e.copy(values=if(draft.isBlank()) e.values-key else e.values+(key to draft),photos=e.photos-key))
             field=null

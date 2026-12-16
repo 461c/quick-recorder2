@@ -45,6 +45,20 @@ enum class Kind(val label:String) {
     TEXT("文本"), NUMBER("文本"), SINGLE("选择"), MULTI("选择"), PHOTO("图片"), STARS("评价")
 }
 data class FieldSpec(val kind:Kind=Kind.TEXT,val options:List<String> = emptyList())
+// Keys stay constant across locales and single/multiple selection switches.
+private const val AUTO_PREFIX="\u0000qr:"
+private val autoLabels=mapOf("text" to "文本","choice" to "选择","photo" to "图片","rating" to "评价")
+internal fun fieldKey(name:String,kind:Kind):String = name.trim().ifEmpty {
+    AUTO_PREFIX+when(kind) {
+        Kind.TEXT,Kind.NUMBER -> "text"
+        Kind.SINGLE,Kind.MULTI -> "choice"
+        Kind.PHOTO -> "photo"
+        Kind.STARS -> "rating"
+    }
+}
+internal fun fieldTitle(key:String,lang:UiLanguage):String =
+    if(key.startsWith(AUTO_PREFIX)) autoLabels[key.removePrefix(AUTO_PREFIX)]?.let { lang[it] } ?: key else key
+
 internal data class PickedImage(val id:Long,val key:String,val uri:Uri?)
 
 internal fun encodeSpecs(specs:Map<String,FieldSpec>)=JSONObject().apply {
@@ -171,7 +185,7 @@ internal fun FieldsEditor(fields:List<Pair<String,FieldSpec>>,scroll:LazyListSta
                     )
                 }.clickable { index=i }.padding(horizontal=20.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Text(name,Modifier.weight(1f),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(fieldTitle(name,lang),Modifier.weight(1f),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Icon(Icons.Default.DragHandle,lang["长按拖动排序"],Modifier.size(22.dp),tint=colors.onSurfaceVariant)
             }
         }
@@ -179,17 +193,19 @@ internal fun FieldsEditor(fields:List<Pair<String,FieldSpec>>,scroll:LazyListSta
     Spacer(Modifier.height(14.dp))
     if(index<0) return
     val old=fields.getOrNull(index)
-    var name by remember(index) { mutableStateOf(old?.first.orEmpty()) }
+    var name by remember(index) { mutableStateOf(old?.first?.takeUnless { it.startsWith(AUTO_PREFIX) }.orEmpty()) }
     var kind by remember(index) { mutableStateOf(old?.second?.kind?.takeUnless { it==Kind.NUMBER } ?: Kind.TEXT) }
     var opts by remember(index) { mutableStateOf(old?.second?.options.orEmpty().joinToString("\n")) }
     val withOptions=kind==Kind.SINGLE || kind==Kind.MULTI
     val options=if(withOptions) opts.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct() else emptyList()
-    val duplicate=fields.indices.any { it!=index && fields[it].first==name.trim() }
+    val storedKey=fieldKey(name,kind)
+    val duplicate=fields.indices.any { it!=index && fields[it].first==storedKey }
     AlertDialog(onDismissRequest={index=-1},title={Text(lang["自定义字段"])},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             val focus=remember { FocusRequester() }
             LaunchedEffect(Unit) { focus.requestFocus() }
-            OutlinedTextField(name,{name=it},Modifier.fillMaxWidth().focusRequester(focus),label={Text(lang["字段名称"])},isError=duplicate,singleLine=true)
+            OutlinedTextField(name,{name=it.replace("\u0000","")},Modifier.fillMaxWidth().focusRequester(focus),label={Text(lang["字段名称（可选）"])},placeholder={Text(lang[kind.label])},
+                supportingText={ if(duplicate) Text(lang[if(name.isBlank()) "该类型已有未命名字段，请填写名称" else "字段名称已存在"]) },isError=duplicate,singleLine=true)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 listOf(Kind.TEXT,Kind.SINGLE,Kind.PHOTO,Kind.STARS).forEach { type ->
                     FilterChip(kind==type || (type==Kind.SINGLE && withOptions),{kind=type},{Text(lang[type.label])},leadingIcon={Icon(type.symbol(),null,Modifier.size(16.dp))})
@@ -205,8 +221,8 @@ internal fun FieldsEditor(fields:List<Pair<String,FieldSpec>>,scroll:LazyListSta
             }) { Text(lang["移除字段"],color=MaterialTheme.colorScheme.error) }
         }
     },confirmButton={
-        Button(enabled=name.isNotBlank() && !duplicate && (!withOptions || options.size>=2),onClick={
-            val item=name.trim() to FieldSpec(kind,options)
+        Button(enabled=!duplicate && (!withOptions || options.size>=2),onClick={
+            val item=storedKey to FieldSpec(kind,options)
             change(fields.toMutableList().apply { if(old==null) add(item) else set(index,item) })
             index=-1
         }) { Text(lang["保存"]) }

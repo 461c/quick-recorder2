@@ -67,7 +67,7 @@ internal fun rangeStep(distance:Float,threshold:Float,previous:Boolean,next:Bool
 }
 
 @Composable
-private fun WindowCard(offset:Int,previous:Boolean,next:Boolean,
+internal fun WindowCard(offset:Int,previous:Boolean,next:Boolean,
                        move:(Int)->Unit,body:@Composable (Int)->Unit) {
     val lang=LocalLanguage.current
     Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -103,7 +103,7 @@ private fun WindowCard(offset:Int,previous:Boolean,next:Boolean,
 }
 
 @Composable
-private fun RangeTitle(label:String) {
+internal fun RangeTitle(label:String) {
     Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal=44.dp),contentAlignment=Alignment.Center) {
         Text(label,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onPrimaryContainer,maxLines=1)
     }
@@ -155,12 +155,12 @@ internal fun ActivityCalendar(days:List<LocalDate>,today:LocalDate,open:(LocalDa
         val padding=target.atDay(1).dayOfWeek.value-1
         val formatter=DateTimeFormatter.ofPattern("yyyy.MM")
         val labels=if(lang==UiLanguage.ENGLISH) "MTWTFSS" else "一二三四五六日"
-        Column(Modifier.fillMaxWidth().padding(start=14.dp,end=14.dp,bottom=14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start=21.dp,end=21.dp,bottom=10.dp)) {
             RangeTitle(target.format(formatter))
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(5.dp))
             Row(Modifier.fillMaxWidth()) {
                 labels.forEach { label ->
-                    Box(Modifier.weight(1f).height(28.dp),contentAlignment=Alignment.Center) {
+                    Box(Modifier.weight(1f).height(24.dp),contentAlignment=Alignment.Center) {
                         Text(label.toString(),style=MaterialTheme.typography.labelSmall,color=colors.onSurfaceVariant)
                     }
                 }

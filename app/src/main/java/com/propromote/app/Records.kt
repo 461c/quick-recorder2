@@ -6,7 +6,7 @@ import android.database.sqlite.*
 import org.json.*
 import java.time.*
 
-data class Project(val id: Long, val name: String, val fields: List<String>, val emoji: String = "📝", val specs:Map<String,FieldSpec> = emptyMap())
+data class Project(val id: Long, val name: String, val fields: List<String>, val emoji: String = "📝", val specs:Map<String,FieldSpec> = emptyMap(),val position:Int=Int.MAX_VALUE)
 data class Entry(val id: Long, val project: Long, val time: Long, val values: Map<String,String>, val photos:Map<String,String> = emptyMap()) {
     fun local() = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
 }
@@ -62,22 +62,38 @@ class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHel
         }
     fun projects()=read("projects") { id,data ->
         val names=data.getJSONArray("fields")
-        Project(id,data.getString("name"),List(names.length()){ names.getString(it) },data.getString("emoji"),decodeSpecs(data))
-    }
+        Project(id,data.getString("name"),List(names.length()){ names.getString(it) },data.getString("emoji"),decodeSpecs(data),data.optInt("position",Int.MAX_VALUE))
+    }.sortedBy { it.position }
     fun entries()=read("entries") { id,data ->
         val fields=data.getJSONObject("values")
         Entry(id,data.getLong("project"),minuteOf(data.getLong("time")),fields.keys().asSequence().associateWith {fields.getString(it)},photoRefs(data))
     }.sortedWith(compareByDescending<Entry>{it.time}.thenByDescending{it.id})
 
-    private fun projectData(p:Project)=JSONObject().put("name",p.name).put("emoji",p.emoji).put("fields",JSONArray(p.fields)).put("specs",encodeSpecs(p.specs))
+    private fun projectData(p:Project)=JSONObject().put("name",p.name).put("emoji",p.emoji).put("fields",JSONArray(p.fields)).put("specs",encodeSpecs(p.specs)).put("position",p.position)
     private fun entryData(e:Entry)=JSONObject().put("project",e.project).put("time",minuteOf(e.time)).put("values",JSONObject(e.values)).put("photos",JSONObject(e.photos))
+    fun reorder(ids:List<Long>) {
+        val db=writableDatabase
+        db.beginTransaction()
+        try {
+            val saved=projects().associateBy { it.id }
+            require(ids.size==ids.toSet().size)
+            ids.mapNotNull { saved[it] }.forEachIndexed { index,p ->
+                if(index!=p.position) {
+                    val updated=payload("projects",p.id,projectData(p.copy(position=index)))
+                    check(db.update("projects",updated,"id=?",arrayOf(p.id.toString()))==1)
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
     fun save(p:Project) {
         val db=writableDatabase
         db.beginTransaction()
         try {
-            require(projects().none { it.id!=p.id && it.name==p.name })
+            val all=projects()
+            require(all.none { it.id!=p.id && it.name==p.name })
             if(p.id==0L) insert(db,"projects",projectData(p))
-            else check(db.update("projects",payload("projects",p.id,projectData(p)),"id=?",arrayOf(p.id.toString()))==1)
+            else check(db.update("projects",payload("projects",p.id,projectData(p.copy(position=all.first { it.id==p.id }.position))),"id=?",arrayOf(p.id.toString()))==1)
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
@@ -216,7 +232,7 @@ class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHel
                 require(name.isNotBlank() && src.emoji.isNotBlank() && src.fields.none { it.isBlank() })
                 var candidate = name
                 var suffix = 2
-                while(existing.containsKey(candidate) && existing.getValue(candidate).copy(id=0,name=name)!=src) {
+                while(existing.containsKey(candidate) && existing.getValue(candidate).copy(id=0,name=name,position=Int.MAX_VALUE)!=src) {
                     candidate = name + " (" + suffix++ + ")"
                 }
                 if(candidate !in existing) {

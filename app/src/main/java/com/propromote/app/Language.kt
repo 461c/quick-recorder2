@@ -18,6 +18,10 @@ internal enum class UiLanguage(val tag: String, val label: String) {
 }
 
 private val translations = mapOf(
+    "字段名称（可选）" to Pair("欄位名稱（選填）","Field name (optional)"),
+    "该类型已有未命名字段，请填写名称" to Pair("此類型已有未命名欄位，請填寫名稱","An unnamed field of this type already exists. Enter a name."),
+    "字段名称已存在" to Pair("欄位名稱已存在","Field name already in use"),
+    "年度像素图" to Pair("年度像素圖","Year in pixels"),
     "访问权限" to Pair("存取權限","Access"),
     "屏幕保护" to Pair("螢幕保護","Screen privacy"),
     "导出加密 ZIP" to Pair("匯出加密 ZIP","Export encrypted ZIP"),
