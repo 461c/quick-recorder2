@@ -7,10 +7,13 @@ permissions:
   contents: write
 concurrency:
   group: android-publish
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      CERT_SHA256: d4a6d3af72167d8b49a91e78f75143d947c764bfd163fade9fcd602501364a9a
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -20,44 +23,66 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: ~/.android/recorder.jks
           key: android-test-key-v2
-      - name: Prepare test signing
+      - name: Require the original 1.1 signing key
+        env:
+          BACKUP_JKS: ${{ secrets.RECORDER_JKS_BASE64 }}
+        shell: bash
         run: |
+          set -euo pipefail
+          umask 077
           mkdir -p "$HOME/.android"
           key="$HOME/.android/recorder.jks"
-          if [ ! -f "$key" ]; then
-            keytool -genkeypair -keystore "$key" -storetype JKS -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Quick Recorder Test"
+          if [[ -n "$BACKUP_JKS" ]]; then
+            printf '%s' "$BACKUP_JKS" | base64 -d > "$key"
           fi
+          test -s "$key" || { echo "::error::Restore the original 1.1 keystore. A replacement key is not allowed."; exit 1; }
+          actual=$(keytool -exportcert -alias androiddebugkey -keystore "$key" -storepass android | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$CERT_SHA256"
           echo "TEST_KEY_PATH=$key" >> "$GITHUB_ENV"
-      - name: Build both packages
+      - name: Increment the last published APK version
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin refs/heads/apk
+          git worktree add --detach "$RUNNER_TEMP/publish" FETCH_HEAD
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          echo "TOOLS=$tools" >> "$GITHUB_ENV"
+          for apk in QuickRecorder.apk QuickRecorder-Parallel.apk; do
+            "$tools/aapt" dump badging "$RUNNER_TEMP/publish/$apk" > "$RUNNER_TEMP/$apk.txt"
+            code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" "$RUNNER_TEMP/$apk.txt")
+            name=$(sed -n "s/^package: .*versionName='\([0-9.]*\)'.*/\1/p" "$RUNNER_TEMP/$apk.txt")
+            [[ "$code" =~ ^[0-9]+$ && "$name" =~ ^[0-9]+\.[0-9]+$ ]]
+            [[ "${last:-$name/$code}" == "$name/$code" ]]
+            last="$name/$code"
+          done
+          next="${name%.*}.$((${name#*.}+1))"
+          echo "$name ($code) -> $next ($((code+1)))"
+          echo "RELEASE_NAME=$next" >> "$GITHUB_ENV"
+          echo "RELEASE_CODE=$((code+1))" >> "$GITHUB_ENV"
+      - name: Test and build both packages
         run: |
           gradle testDebugUnitTest assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/QuickRecorder.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/publish/QuickRecorder.apk"
           gradle -PparallelInstall=true assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/QuickRecorder-Parallel.apk"
-      - name: Verify and publish
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/publish/QuickRecorder-Parallel.apk"
+      - name: Verify certificates, package IDs and versions before publishing
+        shell: bash
         run: |
-          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          for file in "$RUNNER_TEMP"/QuickRecorder*.apk; do
-            "$signer" verify --print-certs "$file" | grep 'certificate SHA-256 digest'
+          set -euo pipefail
+          cd "$RUNNER_TEMP/publish"
+          for apk in QuickRecorder.apk QuickRecorder-Parallel.apk; do
+            id=com.quickrecorder2.app
+            if [[ "$apk" == QuickRecorder-Parallel.apk ]]; then id="$id.parallel"; fi
+            cert=$("$TOOLS/apksigner" verify --print-certs "$apk" | awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}')
+            test "$cert" = "$CERT_SHA256"
+            "$TOOLS/aapt" dump badging "$apk" | grep -F "package: name='$id' versionCode='$RELEASE_CODE' versionName='$RELEASE_NAME'"
+            echo "$apk verified $cert"
           done
-          git config user.name github-actions
-          git config user.email github-actions[bot]@users.noreply.github.com
-          if git ls-remote --exit-code origin refs/heads/apk; then
-            git fetch origin apk
-            first=$(git rev-list --max-parents=0 FETCH_HEAD | tail -1)
-            git show "$first:QuickRecorder.apk" > "$RUNNER_TEMP/first.apk"
-            echo "Original certificate"
-            "$signer" verify --print-certs "$RUNNER_TEMP/first.apk" | grep 'certificate SHA-256 digest'
-            git switch -C apk FETCH_HEAD
-          else
-            git switch --orphan apk
-          fi
-          cp "$RUNNER_TEMP"/QuickRecorder*.apk .
-          sha256sum QuickRecorder*.apk > SHA256SUMS
-          git add -f QuickRecorder*.apk SHA256SUMS
-          git commit -m "Build $GITHUB_SHA"
-          git push origin HEAD:apk
+          sha256sum QuickRecorder.apk QuickRecorder-Parallel.apk > SHA256SUMS
+          git add -f QuickRecorder.apk QuickRecorder-Parallel.apk SHA256SUMS
+          git -c user.name=github-actions -c user.email=github-actions[bot]@users.noreply.github.com commit -m "Release $RELEASE_NAME ($RELEASE_CODE) from $GITHUB_SHA"
+          git push origin HEAD:refs/heads/apk
