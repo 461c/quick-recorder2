@@ -12,15 +12,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.widget.RemoteViews
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.Crossfade
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -140,45 +138,38 @@ internal fun WidgetSettings(projects:List<Project>,back:()->Unit) {
     var selected by remember { mutableLongStateOf(context.widgetProject()) }
     val titles=listOf("快速记录","今日概览","月度日历")
     val icons=listOf(Icons.Default.AddCircleOutline,Icons.Default.Today,Icons.Default.CalendarMonth)
+    var page by rememberSaveable { mutableIntStateOf(0) }
     SettingsPage(lang["快捷方式"],back) {
-        Text(lang["小组件"],style=MaterialTheme.typography.titleMedium)
-        Text(lang["桌面只显示汇总，不显示项目名称和内容。"],style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        titles.forEachIndexed { index,title ->
-            Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    SettingsHeading(icons[index],lang[title],lang[listOf("点加号记录一次","查看今天的记录次数","查看本月记录分布")[index]])
-                    if(index==0) {
-                        Row(Modifier.fillMaxWidth().clickable { choosing=true }.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Text(projects.firstOrNull { it.id==selected }?.name ?: lang["选择项目"],Modifier.weight(1f))
-                            Icon(Icons.Default.ChevronRight,null)
+        PreferenceChoice(listOf(lang["小组件"],lang["控制中心"]),page) { page=it }
+        Crossfade(targetState=page,label="快捷方式") { indexPage ->
+            if(indexPage==1) TileSettings(projects)
+            else Column(verticalArrangement=Arrangement.spacedBy(22.dp)) {
+                val linked=projects.firstOrNull { it.id==selected }
+                PreferenceGroup(lang["绑定项目"],if(projects.isEmpty()) lang["请先在首页创建项目"] else null) {
+                    PreferenceRow(Icons.Default.Bolt,lang["快速记录"],linked?.let { it.emoji+"  "+it.name } ?: lang["选择项目"],
+                        action={choosing=true}) { Icon(Icons.Default.ChevronRight,null) }
+                }
+                PreferenceGroup(lang["添加到桌面"],lang["桌面只显示汇总，不显示项目名称和内容。"]) {
+                    titles.forEachIndexed { index,title ->
+                        PreferenceRow(icons[index],lang[title],lang[listOf("点加号记录一次","查看今天的记录次数","查看本月记录分布")[index]]) {
+                            FilledTonalIconButton(enabled=index!=0 || linked!=null,onClick={
+                                val manager=AppWidgetManager.getInstance(context)
+                                val sent=runCatching {
+                                    manager.isRequestPinAppWidgetSupported &&
+                                        manager.requestPinAppWidget(ComponentName(context,providers[index]),null,null)
+                                }.getOrDefault(false)
+                                if(!sent) Toast.makeText(context,lang["请长按桌面手动添加小组件"],Toast.LENGTH_LONG).show()
+                            }) { Icon(Icons.Default.Add,lang["添加到桌面"]+" · "+lang[title]) }
                         }
                     }
-                    FilledTonalButton(modifier=Modifier.fillMaxWidth(),enabled=index!=0 || selected!=0L,onClick={
-                        val manager=AppWidgetManager.getInstance(context)
-                        val sent=runCatching {
-                            manager.isRequestPinAppWidgetSupported &&
-                                manager.requestPinAppWidget(ComponentName(context,providers[index]),null,null)
-                        }.getOrDefault(false)
-                        if(!sent) Toast.makeText(context,lang["请长按桌面手动添加小组件"],Toast.LENGTH_LONG).show()
-                    }) { Text(lang["添加到桌面"]) }
                 }
             }
         }
-        TileSettings(projects)
     }
-    if(choosing) AlertDialog(onDismissRequest={choosing=false},title={Text(lang["选择项目"])},text={
-        LazyColumn(Modifier.heightIn(max=360.dp)) {
-            items(listOf(Project(0,lang["未绑定"],emptyList()))+projects) { p ->
-                Row(Modifier.fillMaxWidth().clickable {
-                    selected=p.id
-                    context.widgetPrefs().edit().putLong(PROJECT,p.id).apply()
-                    refreshWidgets(context)
-                    choosing=false
-                }.padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                    RadioButton(selected==p.id,null)
-                    Text(p.name,Modifier.padding(start=12.dp))
-                }
-            }
-        }
-    },confirmButton={TextButton(onClick={choosing=false}) { Text(lang["取消"]) }})
+    if(choosing) ShortcutPicker(lang["选择项目"],projects,selected,{choosing=false}) { id ->
+        selected=id
+        context.widgetPrefs().edit().putLong(PROJECT,id).apply()
+        refreshWidgets(context)
+        choosing=false
+    }
 }

@@ -8,9 +8,8 @@ import java.io.ByteArrayOutputStream
 class StorageTest {
     @Test fun sharesAndCalendarBoundaries() {
         val counts=listOf(1,2,1)
-        assertEquals(0,ringIndex(counts,360.0))
-        assertEquals(1,ringIndex(counts,90.0))
-        assertEquals(2,ringIndex(counts,-0.1))
+        assertEquals(listOf(90f,180f,90f),ringSweeps(counts))
+        assertEquals(listOf(360f),ringSweeps(listOf(1)))
         val jan=java.time.LocalDate.of(2024,1,1)
         fun record(day:java.time.LocalDate,id:Long)=Entry(id,1L,
             day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),emptyMap())

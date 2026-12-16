@@ -18,6 +18,11 @@ internal enum class UiLanguage(val tag: String, val label: String) {
 }
 
 private val translations = mapOf(
+    "访问权限" to Pair("存取權限","Access"),
+    "屏幕保护" to Pair("螢幕保護","Screen privacy"),
+    "导出加密 ZIP" to Pair("匯出加密 ZIP","Export encrypted ZIP"),
+    "明文文件" to Pair("明文檔案","Unencrypted file"),
+    "绑定项目" to Pair("綁定專案","Linked project"),
     "快捷方式" to Pair("捷徑","Shortcuts"),
     "小组件与控制中心" to Pair("小工具與控制中心","Widgets and Quick Settings"),
     "项目占比" to Pair("專案占比","Project breakdown"),

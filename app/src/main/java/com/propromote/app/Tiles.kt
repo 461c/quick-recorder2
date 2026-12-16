@@ -8,16 +8,12 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -105,53 +101,31 @@ internal fun TileSettings(projects:List<Project>) {
         selected[choosing]=id
         choosing=0
     }
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text(lang["控制中心"],style=MaterialTheme.typography.titleMedium)
-        Text(lang["绑定项目后，在系统快捷设置中添加对应开关。点一次就记录一次。"],
-            color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
-        if(projects.isEmpty()) Text(lang["请先在首页创建项目"])
+    PreferenceGroup(lang["绑定项目"],lang[if(projects.isEmpty()) "请先在首页创建项目" else "绑定项目后，在系统快捷设置中添加对应开关。点一次就记录一次。"]) {
         repeat(3) { index ->
             val slot=index+1
             val project=projects.firstOrNull { it.id==selected[slot] }
-            Surface(shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().clickable { choosing=slot }.padding(20.dp),
-                        verticalAlignment=Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) {
-                            SettingsHeading(Icons.Default.AddCircleOutline,lang["瞬记"]+" "+slot,project?.name ?: lang["未绑定"])
-                        }
-                        Icon(Icons.Default.ChevronRight,lang["项目设置"])
-                    }
-                    if(Build.VERSION.SDK_INT>=33 && project!=null) {
-                        TextButton(modifier=Modifier.align(Alignment.End).padding(end=12.dp,bottom=8.dp),onClick={
-                            val manager=context.getSystemService(StatusBarManager::class.java)
-                            val component=ComponentName(context,components[index])
-                            val icon=Icon.createWithResource(context,R.drawable.ic_record_tile)
-                            runCatching {
-                                requireNotNull(manager).requestAddTileService(component,lang["瞬记"]+" "+slot,icon,context.mainExecutor) { result ->
-                                    val status=when(result) {
-                                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "已添加"
-                                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "已在控制中心"
-                                        else -> "可在系统快捷设置中手动添加"
-                                    }
-                                    context.notice(lang[status])
+            PreferenceRow(Icons.Default.Bolt,lang["瞬记"]+" "+slot,
+                project?.let { it.emoji+"  "+it.name } ?: lang["选择项目"],action={choosing=slot}) {
+                if(Build.VERSION.SDK_INT>=33 && project!=null) {
+                    FilledTonalIconButton(onClick={
+                        val manager=context.getSystemService(StatusBarManager::class.java)
+                        val component=ComponentName(context,components[index])
+                        val icon=Icon.createWithResource(context,R.drawable.ic_record_tile)
+                        runCatching {
+                            requireNotNull(manager).requestAddTileService(component,lang["瞬记"]+" "+slot,icon,context.mainExecutor) { result ->
+                                val status=when(result) {
+                                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "已添加"
+                                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "已在控制中心"
+                                    else -> "可在系统快捷设置中手动添加"
                                 }
-                            }.onFailure { context.notice(lang["可在系统快捷设置中手动添加"]) }
-                        }) { Text(lang["添加到控制中心"]) }
-                    }
-                }
+                                context.notice(lang[status])
+                            }
+                        }.onFailure { context.notice(lang["可在系统快捷设置中手动添加"]) }
+                    }) { Icon(Icons.Default.Add,lang["添加到控制中心"]+" · "+slot) }
+                } else Icon(Icons.Default.ChevronRight,null)
             }
         }
     }
-    if(choosing!=0) AlertDialog(onDismissRequest={choosing=0},title={Text(lang["瞬记"]+" "+choosing)},text={
-        LazyColumn(Modifier.heightIn(max=360.dp)) {
-            items(listOf(Project(0,lang["未绑定"],emptyList()))+projects) { project ->
-                Row(Modifier.fillMaxWidth().clickable { choose(project.id) }.padding(vertical=14.dp),
-                    verticalAlignment=Alignment.CenterVertically) {
-                    RadioButton(selected=selected[choosing]==project.id,onClick=null)
-                    Text(project.name,Modifier.padding(start=14.dp))
-                }
-            }
-        }
-    },confirmButton={TextButton(onClick={choosing=0}) { Text(lang["取消"]) }})
+    if(choosing!=0) ShortcutPicker(lang["瞬记"]+" "+choosing,projects,selected[choosing] ?: 0L,{choosing=0},::choose)
 }
