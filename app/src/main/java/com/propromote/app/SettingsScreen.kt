@@ -35,7 +35,7 @@ internal fun SettingsScreen(openBackup: () -> Unit,scroll: ScrollState,themeColo
                             languageChange: (UiLanguage) -> Unit) {
     val lang = LocalLanguage.current
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(22.dp),
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start=22.dp,top=PageHeadingTop,end=22.dp,bottom=22.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         PageHeading(lang["设置"])
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {

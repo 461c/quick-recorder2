@@ -218,7 +218,7 @@ private fun Recorder() {
                         { themeMode=it; prefs.edit().putString("theme_mode",it).apply() },
                         { lang=it; prefs.edit().putString("language",it.tag).apply() })
                     else -> LazyColumn(Modifier.fillMaxSize(),state=lists[tab],
-                        contentPadding=PaddingValues(18.dp,28.dp,18.dp,116.dp),
+                        contentPadding=PaddingValues(18.dp,PageHeadingTop,18.dp,116.dp),
                         verticalArrangement=Arrangement.spacedBy(16.dp)) {
                     item { PageHeading(lang[if(tab==0) "瞬记" else "统计"]) }
                     if(tab==0) {
