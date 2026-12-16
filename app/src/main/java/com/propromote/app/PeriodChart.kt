@@ -1,6 +1,18 @@
 package com.propromote.app
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import java.time.YearMonth
+import java.util.Locale
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -32,42 +44,129 @@ internal fun period(days:List<LocalDate>,today:LocalDate,yearly:Boolean,offset:I
     return Period(starts,starts.map { counts[it] ?: 0 },end)
 }
 
+
+internal fun monthCounts(days:List<LocalDate>,month:YearMonth):List<Int> {
+    val counts=IntArray(month.lengthOfMonth())
+    days.forEach { if(it.year==month.year && it.monthValue==month.monthValue) counts[it.dayOfMonth-1]++ }
+    return counts.toList()
+}
+
 @Composable
-internal fun PeriodChart(days:List<LocalDate>, today:LocalDate, yearly:Boolean) {
-    val lang = LocalLanguage.current
-    val colors = MaterialTheme.colorScheme
-    var offset by rememberSaveable { mutableIntStateOf(0) }
-    val data = remember(days,today,offset,yearly) { period(days,today,yearly,offset) }
-    val first = data.starts.first()
-    val last = data.starts.last()
-    val range = if(yearly) first.year.toString()+" – "+last.year else {
-        val pattern = DateTimeFormatter.ofPattern("yyyy.MM")
-        first.format(pattern)+" – "+last.format(pattern)
-    }
-    val peak = maxOf(1,data.counts.maxOrNull() ?: 0)
-    SectionCard(lang[if(yearly) "按年" else "按月"]+"  ·  "+lang["共 %d 次"].format(data.counts.sum())) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-            IconButton(onClick={offset--},enabled=offset>0 || days.any { it<first }) {
+private fun WindowCard(title:String,total:Int,offset:Int,previous:Boolean,next:Boolean,
+                       move:(Int)->Unit,body:@Composable (Int)->Unit) {
+    val lang=LocalLanguage.current
+    SectionCard(title+"  ·  "+lang["共 %d 次"].format(total),flush=true) {
+        Box(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=12.dp)) {
+            AnimatedContent(targetState=offset,modifier=Modifier.fillMaxWidth().clipToBounds(),
+                transitionSpec={
+                    val sign=if(targetState>initialState) 1 else -1
+                    val curve=CubicBezierEasing(.2f,0f,0f,1f)
+                    val enter=slideInHorizontally(tween(255,easing=curve)){sign*it/5}+fadeIn(tween(175,55))
+                    val exit=slideOutHorizontally(tween(225,easing=curve)){-sign*it/5}+fadeOut(tween(120))
+                    (enter togetherWith exit).using(SizeTransform { _,_ -> tween(245,easing=curve) })
+                },label="统计范围") { index -> body(index) }
+            IconButton(onClick={move(offset-1)},enabled=previous,modifier=Modifier.align(Alignment.TopStart)) {
                 Icon(Icons.Default.ChevronLeft,lang["上一段"])
             }
-            Text(range,style=MaterialTheme.typography.titleSmall,color=colors.onSurfaceVariant)
-            IconButton(onClick={offset++},enabled=offset<0 || days.any { it>=data.endExclusive }) {
+            IconButton(onClick={move(offset+1)},enabled=next,modifier=Modifier.align(Alignment.TopEnd)) {
                 Icon(Icons.Default.ChevronRight,lang["下一段"])
             }
         }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment=Alignment.Bottom) {
-            data.starts.forEachIndexed { i,start ->
-                val n=data.counts[i]
-                val current=if(yearly) start.year==today.year else start==today.withDayOfMonth(1)
-                Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {
-                    Text(n.toString(),style=MaterialTheme.typography.labelSmall)
-                    Spacer(Modifier.padding(vertical=7.dp).width(18.dp)
-                        .height((5+84f*n/peak).dp)
-                        .background(if(current) colors.primary else colors.primaryContainer,CircleShape))
-                    Text(if(yearly) start.year.toString() else start.monthValue.toString(),
-                        style=MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun RangeTitle(label:String) {
+    Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal=44.dp),contentAlignment=Alignment.Center) {
+        Text(label,style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+    }
+}
+
+@Composable
+internal fun PeriodChart(days:List<LocalDate>,today:LocalDate,yearly:Boolean) {
+    val lang=LocalLanguage.current
+    val colors=MaterialTheme.colorScheme
+    var offset by rememberSaveable { mutableIntStateOf(0) }
+    val current=remember(days,today,offset,yearly){period(days,today,yearly,offset)}
+    WindowCard(lang[if(yearly) "按年" else "按月"],current.counts.sum(),offset,
+        offset>0 || days.any { it<current.starts.first() },offset<0 || days.any { it>=current.endExclusive },{offset=it}) { page ->
+        val data=remember(days,today,page,yearly){period(days,today,yearly,page)}
+        val pattern=DateTimeFormatter.ofPattern(if(yearly) "yyyy" else "yyyy.MM")
+        val peak=maxOf(1,data.counts.maxOrNull() ?: 0)
+        Column(Modifier.fillMaxWidth().padding(bottom=10.dp)) {
+            RangeTitle(data.starts.first().format(pattern)+" – "+data.starts.last().format(pattern))
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment=Alignment.Bottom) {
+                data.starts.forEachIndexed { i,start ->
+                    val n=data.counts[i]
+                    val active=if(yearly) start.year==today.year else start==today.withDayOfMonth(1)
+                    Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Text(n.toString(),style=MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.padding(vertical=7.dp).width(18.dp)
+                            .height((5+84f*n/peak).dp)
+                            .background(if(active) colors.primary else colors.primaryContainer,CircleShape))
+                        Text(if(yearly) start.year.toString() else start.monthValue.toString(),style=MaterialTheme.typography.labelMedium)
+                    }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ActivityCalendar(days:List<LocalDate>,today:LocalDate,open:(LocalDate)->Unit) {
+    val lang=LocalLanguage.current
+    val colors=MaterialTheme.colorScheme
+    val locale=Locale.forLanguageTag(lang.tag)
+    var offset by rememberSaveable { mutableIntStateOf(0) }
+    val anchor=YearMonth.from(today)
+    val month=anchor.plusMonths(offset.toLong())
+    val total=remember(days,month){monthCounts(days,month).sum()}
+    val palette=listOf(colors.surfaceContainerHighest,lerp(colors.surfaceContainerLow,colors.primary,.28f),
+        lerp(colors.surfaceContainerLow,colors.primary,.47f),lerp(colors.surfaceContainerLow,colors.primary,.72f),colors.primary)
+    WindowCard(lang["记录日历"],total,offset,true,offset<0 || days.any { it>month.atEndOfMonth() },{offset=it}) { page ->
+        val target=anchor.plusMonths(page.toLong())
+        val counts=remember(days,target){monthCounts(days,target)}
+        val padding=target.atDay(1).dayOfWeek.value-1
+        val formatter=DateTimeFormatter.ofPattern(if(lang==UiLanguage.ENGLISH) "MMMM yyyy" else "yyyy 年 M 月",locale)
+        val labels=if(lang==UiLanguage.ENGLISH) "MTWTFSS" else "一二三四五六日"
+        Column(Modifier.fillMaxWidth()) {
+            RangeTitle(target.format(formatter))
+            Row(Modifier.fillMaxWidth()) {
+                labels.forEach { label ->
+                    Box(Modifier.weight(1f).height(28.dp),contentAlignment=Alignment.Center) {
+                        Text(label.toString(),style=MaterialTheme.typography.labelSmall,color=colors.onSurfaceVariant)
+                    }
+                }
+            }
+            repeat((padding+counts.size+6)/7) { week ->
+                Row(Modifier.fillMaxWidth()) {
+                    repeat(7) { weekday ->
+                        val index=week*7+weekday-padding
+                        Box(Modifier.weight(1f).aspectRatio(1f).padding(3.dp)) {
+                            if(index in counts.indices) {
+                                val day=target.atDay(index+1)
+                                val n=counts[index]
+                                val level=when(n) { 0->0; 1->1; 2->2; in 3..5->3; else->4 }
+                                val description=day.toString()+" · "+lang["共 %d 次"].format(n)
+                                Surface(onClick={open(day)},modifier=Modifier.fillMaxSize().semantics { contentDescription=description },
+                                    color=palette[level],shape=RoundedCornerShape(8.dp),
+                                    border=if(day==today) BorderStroke(1.5.dp,colors.primary) else null) {
+                                    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+                                        if(n>1) Text(n.toString(),color=if(level>=3) colors.onPrimary else colors.onSurface,
+                                            fontSize=if(n>=100) 10.sp else 12.sp,maxLines=1,overflow=TextOverflow.Clip)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top=12.dp,bottom=6.dp,end=4.dp),
+                horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.End),verticalAlignment=Alignment.CenterVertically) {
+                Text(lang["少"],style=MaterialTheme.typography.labelSmall)
+                palette.forEach { Spacer(Modifier.size(12.dp).background(it,RoundedCornerShape(3.dp))) }
+                Text(lang["多"],style=MaterialTheme.typography.labelSmall)
             }
         }
     }

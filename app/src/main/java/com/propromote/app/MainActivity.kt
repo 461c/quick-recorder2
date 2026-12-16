@@ -39,7 +39,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
 private enum class Page(val depth:Int) {
-    ROOT(0), PROJECT(1), BACKUP(1), TILES(1), ENTRY(2)
+    ROOT(0), DAY(1), PROJECT(1), BACKUP(1), TILES(1), ENTRY(2)
 }
 
 class MainActivity : ComponentActivity() {
@@ -69,6 +69,8 @@ private fun Recorder() {
     var projects by remember { mutableStateOf(emptyList<Project>()) }
     var entries by remember { mutableStateOf(emptyList<Entry>()) }
     var project by remember { mutableStateOf<Project?>(null) }
+    var day by rememberSaveable { mutableStateOf<Long?>(null) }
+    var recent by rememberSaveable { mutableStateOf(false) }
     var entryId by rememberSaveable { mutableLongStateOf(0L) }
     val entry = entries.firstOrNull { it.id==entryId }
     var today by remember { mutableStateOf(LocalDate.now()) }
@@ -99,10 +101,11 @@ private fun Recorder() {
     }
 
     var navigationEpoch by remember { mutableIntStateOf(0) }
-    val subPage = entry!=null || project!=null || backup || tiles
+    val subPage = day!=null || entry!=null || project!=null || backup || tiles
     fun back() {
         when {
             entryId!=0L -> entryId=0L
+            day!=null -> day=null
             project!=null -> project=null
             tiles -> tiles=false
             backup -> if(!busy) backup=false
@@ -113,6 +116,7 @@ private fun Recorder() {
         if(busy) return
         snackbar.currentSnackbarData?.dismiss()
         entryId=0L
+        day=null
         project=null
         backup=false
         tiles=false
@@ -129,7 +133,6 @@ private fun Recorder() {
     }
     val todayCount = remember(entries,today) { entries.count { it.local().toLocalDate()==today } }
     val days = remember(selected) { selected.map { it.local().toLocalDate() } }
-    val trend = remember(days,today) { week(days,today) }
     val annual = remember(days) { spansOverTwoYears(days) }
     val blank = Project(0,"",emptyList())
     val dark = when (themeMode) { "深色" -> true; "浅色" -> false; else -> isSystemInDarkTheme() }
@@ -164,6 +167,7 @@ private fun Recorder() {
                 val pageState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 val destination = when {
                     entry!=null -> Page.ENTRY
+                    day!=null -> Page.DAY
                     project!=null -> Page.PROJECT
                     tiles -> Page.TILES
                     backup -> Page.BACKUP
@@ -199,6 +203,12 @@ private fun Recorder() {
                                 entries=entries.mapNotNull { if(it.id==current.id) changed else it }
                                     .sortedWith(compareByDescending<Entry> { it.time }.thenByDescending { it.id })
                             }
+                        }
+                    }
+                    page==Page.DAY -> {
+                        val initialDay=remember { day } ?: return@AnimatedContent
+                        pageState.SaveableStateProvider("date-$initialDay") {
+                            DayPage(LocalDate.ofEpochDay(initialDay),selected,projects,::back,::open)
                         }
                     }
                     page==Page.PROJECT -> {
@@ -261,19 +271,40 @@ private fun Recorder() {
                     item { PageHeading(lang[if(tab==0) "瞬记" else "统计"]) }
                     if(tab==0) {
                             item {
-                                SectionCard(lang["今天"]+"  ·  "+today.format(DateTimeFormatter.ofPattern("MM / dd"))) {
-                                    Row(verticalAlignment=Alignment.CenterVertically) {
-                                        Text(todayCount.toString(),style=MaterialTheme.typography.displayMedium,color=colors.primary)
-                                        Text("  "+lang["次记录"],Modifier.weight(1f))
-                                        FilledTonalButton(onClick={ pageState.removeState("project-0"); project = blank }) { Icon(Icons.Default.Add,null); Text(lang["新项目"]) }
-                                    }
-                                    if (projects.isEmpty()) {
-                                        Spacer(Modifier.height(14.dp))
-                                        Text(lang["创建项目后，点加号记录一次。"],color=colors.onSurfaceVariant)
+                                AnimatedContent(
+                                    targetState=recent,
+                                    contentAlignment=Alignment.Center,
+                                    transitionSpec={
+                                        val curve=CubicBezierEasing(.2f,0f,0f,1f)
+                                        val enter=fadeIn(tween(165,55))+scaleIn(tween(215,easing=curve),initialScale=.975f)
+                                        val exit=fadeOut(tween(95))+scaleOut(tween(140,easing=curve),targetScale=.975f)
+                                        (enter togetherWith exit).using(SizeTransform { _,_ -> tween(230,easing=curve) })
+                                    },label="首页概览"
+                                ) { showRecent ->
+                                    val title=if(showRecent) lang["最近记录"] else lang["今天"]+"  ·  "+today.format(DateTimeFormatter.ofPattern("MM / dd"))
+                                    SectionCard(title,flush=showRecent,swap={recent=!recent}) {
+                                        if(showRecent) {
+                                            if(entries.isEmpty()) Text(lang["这里还没有记录"],Modifier.padding(22.dp),color=colors.onSurfaceVariant)
+                                            entries.take(2).forEach { row ->
+                                                val owner=projects.first { it.id==row.project }
+                                                Surface(onClick={open(row)},color=Color.Transparent) {
+                                                    ProjectRow(owner,row.local().format(DateTimeFormatter.ofPattern("yyyy-MM-dd  HH:mm:ss")),true)
+                                                }
+                                            }
+                                        } else {
+                                            Row(verticalAlignment=Alignment.CenterVertically) {
+                                                Text(todayCount.toString(),style=MaterialTheme.typography.displayMedium,color=colors.primary)
+                                                Text("  "+lang["次记录"],Modifier.weight(1f))
+                                                FilledTonalButton(onClick={ pageState.removeState("project-0"); project = blank }) { Icon(Icons.Default.Add,null); Text(lang["新项目"]) }
+                                            }
+                                            if (projects.isEmpty()) {
+                                                Spacer(Modifier.height(14.dp))
+                                                Text(lang["创建项目后，点加号记录一次。"],color=colors.onSurfaceVariant)
+                                            }
+                                        }
                                     }
                                 }
                             }
-
                             items(projects.chunked(2)) { pair ->
                                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                                     pair.forEach { p ->
@@ -309,25 +340,15 @@ private fun Recorder() {
                                     }
                                 }
                             }
-                            spacedItem {
-                                SectionCard(lang["近 7 天"]+"  ·  "+lang["共 %d 次"].format(trend.sum())) {
-                                    Row(verticalAlignment=Alignment.Bottom) {
-                                        trend.forEachIndexed { i,n ->
-                                            Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {
-                                                Text(n.toString(),style=MaterialTheme.typography.labelSmall)
-                                                Spacer(Modifier.padding(vertical=7.dp).width(18.dp)
-                                                    .height((5+84f*n/maxOf(1,trend.maxOrNull() ?: 1)).dp)
-                                                    .background(if(i==6) colors.primary else colors.primaryContainer,CircleShape))
-                                                Text(if(i==6) lang["今天"] else today.minusDays(6L-i).dayOfMonth.toString(),style=MaterialTheme.typography.labelMedium)
-                                            }
-                                        }
-                                    }
+                            spacedItem(key="calendar-$filter") {
+                                ActivityCalendar(days,today) { date ->
+                                    val epoch=date.toEpochDay()
+                                    pageState.removeState("date-$epoch")
+                                    day=epoch
                                 }
                             }
-
                             spacedItem(key="months-$filter") { PeriodChart(days,today,false) }
                             if(annual) spacedItem(key="years-$filter") { PeriodChart(days,today,true) }
-                            recordSection(selected.take(4),projects,::open,"最近记录")
                     }
                     }
                     }

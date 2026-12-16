@@ -75,7 +75,7 @@ internal fun LazyListScope.recordSection(rows:List<Entry>,projects:List<Project>
 }
 
 @Composable
-private fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false,edit:(()->Unit)?=null) {
+internal fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false,edit:(()->Unit)?=null) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=16.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
@@ -253,3 +253,28 @@ internal fun pickerTheme(color:String,dark:Boolean):Int = when(color) {
     "系统" -> if(dark) R.style.PickerSystemDark else R.style.PickerSystemLight
     else -> if(dark) R.style.PickerPurpleDark else R.style.PickerPurpleLight
 }
+
+@Composable
+internal fun DayPage(date:LocalDate,entries:List<Entry>,projects:List<Project>,back:()->Unit,open:(Entry)->Unit) {
+    val lang=LocalLanguage.current
+    val format=DateTimeFormatter.ofPattern(if(lang==UiLanguage.ENGLISH) "MMM d, yyyy" else "yyyy年M月d日",Locale.forLanguageTag(lang.tag))
+    val rows=remember(date,entries) { entriesOn(date,entries) }
+    Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
+        Header(date.format(format),back)
+        LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(top=14.dp,bottom=116.dp),
+            verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            if(rows.isEmpty()) item {
+                Text(lang["这里还没有记录"],Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            items(rows,key={it.id}) { row ->
+                val owner=projects.first { it.id==row.project }
+                Surface(onClick={open(row)},shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
+                    ProjectRow(owner,row.local().format(DateTimeFormatter.ofPattern("HH:mm:ss")),true)
+                }
+            }
+        }
+    }
+}
+
+internal fun entriesOn(date:LocalDate,entries:List<Entry>) =
+    entries.filter { it.local().toLocalDate()==date }.sortedWith(compareBy<Entry>{it.time}.thenBy{it.id})

@@ -6,12 +6,15 @@ plugins {
 android {
     namespace = "com.propromote.app"
     compileSdk = 35
-    defaultConfig { applicationId = "com.quickrecorder2.app"; minSdk = 26; targetSdk = 35; versionCode = System.getenv("RELEASE_CODE")?.toInt() ?: 1; versionName = System.getenv("RELEASE_NAME") ?: "1.3-dev" }
+    defaultConfig { applicationId = "com.quickrecorder2.app"; minSdk = 31; targetSdk = 35; versionCode = System.getenv("RELEASE_CODE")?.toInt() ?: 1; versionName = System.getenv("RELEASE_NAME") ?: "2.0-dev" }
     System.getenv("TEST_KEY_PATH")?.let { path ->
         signingConfigs.getByName("debug").storeFile = file(path)
     }
     buildTypes {
         getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.getByName("debug")
         }
     }

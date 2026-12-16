@@ -56,7 +56,12 @@ jobs:
           code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" "$RUNNER_TEMP/$apk.txt")
           name=$(sed -n "s/^package: .*versionName='\([0-9.]*\)'.*/\1/p" "$RUNNER_TEMP/$apk.txt")
           [[ "$code" =~ ^[0-9]+$ && "$name" =~ ^[0-9]+\.[0-9]+$ ]]
-          next="${name%.*}.$((${name#*.}+1))"
+          if [[ "$name" == "1.9" ]]; then
+            next="2.0"
+          else
+            next="${name%.*}.$((${name#*.}+1))"
+          fi
+          echo "PREVIOUS_BYTES=$(stat -c%s "$RUNNER_TEMP/publish/$apk")" >> "$GITHUB_ENV"
           echo "$name ($code) -> $next ($((code+1)))"
           echo "RELEASE_NAME=$next" >> "$GITHUB_ENV"
           echo "RELEASE_CODE=$((code+1))" >> "$GITHUB_ENV"
@@ -75,6 +80,8 @@ jobs:
           test "$cert" = "$CERT_SHA256"
           "$TOOLS/aapt" dump badging "$apk" | grep -F "package: name='$id' versionCode='$RELEASE_CODE' versionName='$RELEASE_NAME'"
           echo "$apk verified $cert"
+          echo "APK_BYTES $PREVIOUS_BYTES -> $(stat -c%s "$apk")"
+          "$TOOLS/aapt" dump badging "$apk" | grep "^sdkVersion:"
           git rm --ignore-unmatch -- QuickRecorder-Parallel.apk
           sha256sum QuickRecorder.apk > SHA256SUMS
           git add -f QuickRecorder.apk SHA256SUMS
