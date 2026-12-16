@@ -40,7 +40,7 @@ private enum class Page(val depth:Int) {
     ROOT(0), WIDGETS(1), APPEARANCE(1), DAY(1), PROJECT(1), PRIVACY(1), BACKUP(1), ENTRY(2)
 }
 
-internal enum class Transfer { EXPORT, IMPORT, LEGACY }
+internal enum class Transfer { EXPORT, IMPORT }
 internal data class PickedFile(val uri:android.net.Uri,val mode:Transfer)
 
 class MainActivity : ComponentActivity() {
@@ -78,9 +78,6 @@ class MainActivity : ComponentActivity() {
     private val importer=registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
         selected(it,Transfer.IMPORT)
     }
-    private val legacy=registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
-        selected(it,Transfer.LEGACY)
-    }
     private fun selected(uri:android.net.Uri?,mode:Transfer) {
         unlocked=false
         choosing=false
@@ -92,7 +89,6 @@ class MainActivity : ComponentActivity() {
         when(mode) {
             Transfer.EXPORT -> export.launch("QuickRecorder.zip")
             Transfer.IMPORT -> importer.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))
-            Transfer.LEGACY -> legacy.launch(arrayOf("application/json","text/plain"))
         }
     }
     internal fun lock() { unlocked=false }
@@ -404,7 +400,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                         { themeMode=it; prefs.edit().putString("theme_mode",it).apply() },
                         { lang=it; prefs.edit().putString("language",it.tag).apply() })
                     page==Page.PRIVACY -> PrivacyScreen(host,::back)
-                    page==Page.BACKUP -> BackupScreen(::back,busy,host::choose,picked,clearFile) { file, password, includeImages ->
+                    page==Page.BACKUP -> BackupScreen(::back,busy,host::choose,picked,clearFile) { file, password, includeImages, protection ->
                         val importing=file.mode!=Transfer.EXPORT
                         clearFile()
                         busy=true
@@ -414,10 +410,10 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                                     val resolver=context.contentResolver
                                     if(importing) {
                                         requireNotNull(resolver.openInputStream(file.uri)).use {
-                                            if(file.mode==Transfer.LEGACY) db.restore(Archive.readLimited(it)) else db.importArchive(it,password)
+                                            db.importArchive(it,password)
                                         }
                                     } else {
-                                        requireNotNull(resolver.openOutputStream(file.uri,"wt")).use { db.exportArchive(it,password,includeImages) }
+                                        requireNotNull(resolver.openOutputStream(file.uri,"wt")).use { db.exportArchive(it,password,includeImages,protection) }
                                     }
                                 }
                                 if(importing) {

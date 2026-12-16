@@ -123,6 +123,37 @@ class StorageTest {
             assertFalse(String(without.toByteArray()).contains("images/"))
             assertFalse(Archive.read(without.toByteArray().inputStream(),pass).contains("\"photos\""))
         }
+        for(mode in ZipMode.entries) {
+            val password=if(mode==ZipMode.PLAIN) charArrayOf() else pass
+            val out=ByteArrayOutputStream()
+            Records(context,file).use { it.exportArchive(out,password,true,mode) }
+            val data=out.toByteArray()
+            assertEquals(mode!=ZipMode.PLAIN,Archive.needsPassword(data.inputStream()))
+            val archive=java.io.File.createTempFile("zip-test",".zip",context.cacheDir)
+            try {
+                archive.writeBytes(data)
+                net.lingala.zip4j.ZipFile(archive).use { zip ->
+                    val json=zip.fileHeaders.single { it.fileName=="records.json" }
+                    val image=zip.fileHeaders.single { it.fileName.startsWith("images/") }
+                    assertEquals(mode!=ZipMode.PLAIN,json.isEncrypted)
+                    assertEquals(mode==ZipMode.FULL,image.isEncrypted)
+                    if(!image.isEncrypted) assertArrayEquals(bytes,zip.getInputStream(image).use { it.readBytes() })
+                }
+            } finally { archive.delete() }
+            val target="test-"+java.util.UUID.randomUUID()+".db"
+            try {
+                Records(context,target).use { db ->
+                    if(mode!=ZipMode.PLAIN) {
+                        assertThrows(Exception::class.java) { db.importArchive(data.inputStream(),"wrong-password".toCharArray()) }
+                        assertTrue(db.projects().isEmpty())
+                    }
+                    db.importArchive(data.inputStream(),password)
+                    val restored=db.entries().single()
+                    assertEquals("12.5",restored.values["value"])
+                    assertArrayEquals(bytes,db.photo(restored.photos.getValue("picture")))
+                }
+            } finally { context.deleteDatabase(target) }
+        }
         Records(context,file).use { db ->
             db.importArchive(without.toByteArray().inputStream(),pass)
             assertTrue(db.entries().first().photos.isEmpty())

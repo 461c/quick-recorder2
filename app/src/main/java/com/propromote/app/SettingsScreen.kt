@@ -202,7 +202,7 @@ internal fun SettingsScreen(openBackup: () -> Unit,openPrivacy: () -> Unit,openA
 
 @Composable
 internal fun BackupScreen(back:()->Unit,busy:Boolean,choose:(Transfer)->Unit,file:PickedFile?,
-                          cancel:()->Unit,backup:(PickedFile,CharArray,Boolean)->Unit) {
+                          cancel:()->Unit,backup:(PickedFile,CharArray,Boolean,ZipMode)->Unit) {
     val lang=LocalLanguage.current
     SettingsPage(lang["历史备份"],{ if(!busy) back() }) {
         if(busy) {
@@ -210,16 +210,13 @@ internal fun BackupScreen(back:()->Unit,busy:Boolean,choose:(Transfer)->Unit,fil
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(24.dp))
             }
         } else if(file==null) {
-            PreferenceGroup(lang["导出历史"],lang["选择保存位置，重新解锁后设置备份密码。"]) {
-                PreferenceRow(Icons.Default.FileUpload,lang["导出加密 ZIP"],"AES-256",action={choose(Transfer.EXPORT)}) {
+            PreferenceGroup(lang["导出历史"],lang["选择保存位置后设置加密方式。"]) {
+                PreferenceRow(Icons.Default.FileUpload,lang["导出 ZIP"],lang["默认全部加密"],action={choose(Transfer.EXPORT)}) {
                     Icon(Icons.Default.ChevronRight,null)
                 }
             }
             PreferenceGroup(lang["导入历史"],lang["不会覆盖已有记录。重复导入会生成副本。"]) {
-                PreferenceRow(Icons.Default.FileDownload,lang["导入加密 ZIP"],"AES-256",action={choose(Transfer.IMPORT)}) {
-                    Icon(Icons.Default.ChevronRight,null)
-                }
-                PreferenceRow(Icons.Default.Description,lang["导入旧版 JSON"],lang["明文文件"],action={choose(Transfer.LEGACY)}) {
+                PreferenceRow(Icons.Default.FileDownload,lang["导入 ZIP"],lang["自动识别加密方式"],action={choose(Transfer.IMPORT)}) {
                     Icon(Icons.Default.ChevronRight,null)
                 }
             }
@@ -228,20 +225,64 @@ internal fun BackupScreen(back:()->Unit,busy:Boolean,choose:(Transfer)->Unit,fil
             var includeImages by remember(file) { mutableStateOf(true) }
             var password by remember(file) { mutableStateOf("") }
             var confirm by remember(file) { mutableStateOf("") }
-            val legacy=file.mode==Transfer.LEGACY
-            val valid=legacy || if(exporting) password.trim().length>=12 && confirm==password else password.isNotEmpty()
-            PreferenceGroup(lang[if(exporting) "导出历史" else "导入历史"]) {
-                PreferenceRow(if(legacy) Icons.Default.Description else Icons.Default.Lock,
-                    if(legacy) lang["导入旧版 JSON"] else "ZIP · AES-256",
-                    when { legacy->lang["仅导入自己保存的旧版文件。确认记录完整后请妥善处理明文副本。"]
-                        exporting->lang["至少 12 个字符，建议使用随机长密码。忘记密码将无法恢复。"]
-                        else->null })
-                if(!legacy) {
-                    Column(Modifier.padding(start=18.dp,end=18.dp,bottom=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            val context=LocalContext.current
+            var mode by remember(file) { mutableStateOf(ZipMode.FULL) }
+            var loading by remember(file) { mutableStateOf(!exporting) }
+            var failed by remember(file) { mutableStateOf(false) }
+            LaunchedEffect(file) {
+                if(!exporting) {
+                    try {
+                        val encrypted=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            requireNotNull(context.contentResolver.openInputStream(file.uri)).use { Archive.needsPassword(it) }
+                        }
+                        mode=if(encrypted) ZipMode.FULL else ZipMode.PLAIN
+                    } catch(e:kotlinx.coroutines.CancellationException) { throw e }
+                    catch(e:Exception) { failed=true }
+                    finally { loading=false }
+                }
+            }
+            val locked=mode!=ZipMode.PLAIN
+            val valid=!loading && !failed && (!locked || if(exporting) password.trim().length>=12 && confirm==password else password.isNotEmpty())
+            if(exporting) {
+                PreferenceGroup(lang["加密方式"]) {
+                    ZipMode.entries.forEach { option ->
+                        if(includeImages || option!=ZipMode.RECORDS) {
+                            val icon=when(option) {
+                                ZipMode.FULL->Icons.Default.Lock
+                                ZipMode.RECORDS->Icons.Default.Image
+                                ZipMode.PLAIN->Icons.Default.LockOpen
+                            }
+                            val note=when(option) {
+                                ZipMode.FULL->"AES-256"
+                                ZipMode.RECORDS->lang["图片无需密码即可查看。"]
+                                ZipMode.PLAIN->lang["任何拿到文件的人都能查看全部内容。"]
+                            }
+                            PreferenceRow(icon,lang[option.title],note,action={
+                                mode=option
+                                if(option==ZipMode.PLAIN) { password=""; confirm="" }
+                            }) { RadioButton(mode==option,null) }
+                        }
+                    }
+                }
+                PreferenceGroup(lang["导出内容"]) {
+                    PreferenceRow(Icons.Default.Image,lang["包含图片"],checked=includeImages,change={
+                        includeImages=it
+                        if(!it && mode==ZipMode.RECORDS) mode=ZipMode.FULL
+                    })
+                }
+            }
+            if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else if(failed) Text(lang["备份操作失败"],color=MaterialTheme.colorScheme.error)
+            else if(locked) {
+                PreferenceGroup(lang["备份密码"],if(exporting) lang["至少 12 个字符，建议使用随机长密码。忘记密码将无法恢复。"] else null) {
+                    Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                         PasswordBox(password,lang["备份密码"]) { password=it }
                         if(exporting) PasswordBox(confirm,lang["再次输入密码"]) { confirm=it }
                     }
-                    if(exporting) PreferenceRow(Icons.Default.Image,lang["包含图片"],checked=includeImages,change={includeImages=it})
+                }
+            } else if(!exporting) {
+                PreferenceGroup(lang["导入 ZIP"]) {
+                    PreferenceRow(Icons.Default.LockOpen,lang["不加密"],lang["请只导入来源可信的备份。"])
                 }
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -250,7 +291,7 @@ internal fun BackupScreen(back:()->Unit,busy:Boolean,choose:(Transfer)->Unit,fil
                     val key=password.toCharArray()
                     password=""
                     confirm=""
-                    backup(file,key,includeImages)
+                    backup(file,key,includeImages,mode)
                 },modifier=Modifier.weight(1f).heightIn(min=52.dp)) { Text(lang[if(exporting) "导出" else "导入"]) }
             }
         }

@@ -18,7 +18,6 @@ fun week(days: List<LocalDate>, today: LocalDate): List<Int> {
     return (6L downTo 0L).map { counts[today.minusDays(it)] ?: 0 }
 }
 
-// This signing identity is a fresh installation. Legacy files enter through the JSON importer only.
 class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHelper(context,databaseName,null,2,
     android.database.DatabaseErrorHandler { throw SQLiteException("Private database is corrupt") }) {
     private lateinit var vault:Vault
@@ -192,17 +191,32 @@ class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHel
         return JSONObject().put("format","quick-recorder2/1").put("projects",ps).put("entries",es).toString()
     }
 
-    fun exportArchive(out:java.io.OutputStream,password:CharArray,includeImages:Boolean) {
+    private fun digest(bytes:ByteArray)=android.util.Base64.encodeToString(
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes),android.util.Base64.NO_WRAP)
+    fun exportArchive(out:java.io.OutputStream,password:CharArray,includeImages:Boolean,mode:ZipMode=ZipMode.FULL) {
         val json=exportJson(includeImages)
         val ids=if(includeImages) entries().flatMap { it.photos.values }.distinct() else emptyList()
-        Archive.write(out,json,password,ids,::photo)
+        val manifest=if(mode==ZipMode.RECORDS && ids.isNotEmpty()) {
+            val checks=JSONObject()
+            for(id in ids) {
+                val bytes=photo(id)
+                try { checks.put(id,digest(bytes)) } finally { bytes.fill(0) }
+            }
+            JSONObject(json).put("publicImageHashes",checks).toString()
+        } else json
+        Archive.write(out,manifest,password,ids,mode,::photo)
     }
     fun importArchive(input:java.io.InputStream,password:CharArray) {
         val db=writableDatabase
         db.beginTransaction()
         try {
             val files=mutableMapOf<String,String>()
-            val json=Archive.read(input,password) { id,bytes ->
+            var checks:JSONObject?=null
+            val json=Archive.read(input,password,plainImages={ text ->
+                checks=JSONObject(text).optJSONObject("publicImageHashes")
+                checks!=null
+            }) { id,bytes ->
+                checks?.let { require(it.getString(id)==digest(bytes)) }
                 require(id !in files && files.size<100000)
                 validatePhoto(bytes)
                 files[id]=putPhoto(bytes)

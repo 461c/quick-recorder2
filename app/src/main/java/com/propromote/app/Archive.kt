@@ -7,33 +7,38 @@ import net.lingala.zip4j.model.ZipParameters
 import net.lingala.zip4j.model.enums.AesKeyStrength
 import net.lingala.zip4j.model.enums.EncryptionMethod
 
+enum class ZipMode(val title:String) { FULL("全部加密"), RECORDS("仅加密记录"), PLAIN("不加密") }
+
 internal object Archive {
     private const val LIMIT=16*1024*1024
-    fun write(out:OutputStream,json:String,password:CharArray,photos:List<String> = emptyList(),load:(String)->ByteArray = {error("Missing image")}) {
-        require(password.size>=12)
+    fun needsPassword(input:InputStream):Boolean {
+        val header=DataInputStream(input)
+        require(header.readInt()==0x504b0304)
+        header.readUnsignedShort()
+        return (header.readUnsignedByte() and 1)!=0
+    }
+    private fun entry(path:String,encrypted:Boolean)=ZipParameters().apply {
+        fileNameInZip=path
+        isEncryptFiles=encrypted
+        if(encrypted) {
+            encryptionMethod=EncryptionMethod.AES
+            aesKeyStrength=AesKeyStrength.KEY_STRENGTH_256
+        }
+    }
+    fun write(out:OutputStream,json:String,password:CharArray,photos:List<String> = emptyList(),mode:ZipMode=ZipMode.FULL,load:(String)->ByteArray = {error("Missing image")}) {
+        require(if(mode==ZipMode.PLAIN) password.isEmpty() else password.size>=12)
         val plain=json.toByteArray()
         try {
             require(plain.size<=LIMIT)
-            ZipOutputStream(out,password).use { zip ->
-                val entry=ZipParameters().apply {
-                    fileNameInZip="records.json"
-                    isEncryptFiles=true
-                    encryptionMethod=EncryptionMethod.AES
-                    aesKeyStrength=AesKeyStrength.KEY_STRENGTH_256
-                }
-                zip.putNextEntry(entry)
+            val stream=if(mode==ZipMode.PLAIN) ZipOutputStream(out) else ZipOutputStream(out,password)
+            stream.use { zip ->
+                zip.putNextEntry(entry("records.json",mode!=ZipMode.PLAIN))
                 zip.write(plain)
                 zip.closeEntry()
                 for(id in photos) {
                     val bytes=load(id)
                     try {
-                        val photo=ZipParameters().apply {
-                            fileNameInZip="images/$id.jpg"
-                            isEncryptFiles=true
-                            encryptionMethod=EncryptionMethod.AES
-                            aesKeyStrength=AesKeyStrength.KEY_STRENGTH_256
-                        }
-                        zip.putNextEntry(photo)
+                        zip.putNextEntry(entry("images/$id.jpg",mode==ZipMode.FULL))
                         zip.write(bytes)
                         zip.closeEntry()
                     } finally { bytes.fill(0) }
@@ -41,17 +46,20 @@ internal object Archive {
             }
         } finally { plain.fill(0) }
     }
-    fun read(input:InputStream,password:CharArray,store:(String,ByteArray)->Unit={_,_->error("Unexpected attachment")}):String {
-        require(password.isNotEmpty())
-        return ZipInputStream(input,password).use { zip ->
+    fun read(input:InputStream,password:CharArray,plainImages:(String)->Boolean={false},store:(String,ByteArray)->Unit={_,_->error("Unexpected attachment")}):String {
+        val encrypted=password.isNotEmpty()
+        return (if(encrypted) ZipInputStream(input,password) else ZipInputStream(input)).use { zip ->
             val entry=requireNotNull(zip.nextEntry)
-            require(entry.fileName=="records.json" && entry.isEncrypted &&
+            require(entry.fileName=="records.json" && entry.isEncrypted==encrypted)
+            if(encrypted) require(
                 entry.encryptionMethod==EncryptionMethod.AES &&
                 entry.aesExtraDataRecord?.aesKeyStrength==AesKeyStrength.KEY_STRENGTH_256)
             val text=readLimited(zip)
+            val protectImages=encrypted && !plainImages(text)
             while(true) {
                 val item=zip.nextEntry ?: break
-                require(item.isEncrypted && item.encryptionMethod==EncryptionMethod.AES &&
+                require(item.isEncrypted==protectImages)
+                if(protectImages) require(item.encryptionMethod==EncryptionMethod.AES &&
                     item.aesExtraDataRecord?.aesKeyStrength==AesKeyStrength.KEY_STRENGTH_256)
                 val id=requireNotNull(Regex("images/([a-f0-9-]{36})[.]jpg").matchEntire(item.fileName)).groupValues[1]
                 val bytes=readBytes(zip,1024*1024)
