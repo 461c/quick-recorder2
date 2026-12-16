@@ -39,7 +39,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
 private enum class Page(val depth:Int) {
-    ROOT(0), PROJECT(1), BACKUP(1), ENTRY(2)
+    ROOT(0), PROJECT(1), BACKUP(1), TILES(1), ENTRY(2)
 }
 
 class MainActivity : ComponentActivity() {
@@ -58,6 +58,7 @@ private fun Recorder() {
     var themeColor by remember { mutableStateOf(prefs.getString("theme_color","系统") ?: "系统") }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode","跟随系统") ?: "跟随系统") }
     var lang by remember { mutableStateOf(UiLanguage.entries.firstOrNull { it.tag==prefs.getString("language","") } ?: UiLanguage.SIMPLIFIED) }
+    var tiles by rememberSaveable { mutableStateOf(false) }
     var backup by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val db = remember { Records(context.applicationContext) }
@@ -85,6 +86,11 @@ private fun Recorder() {
             }
         } finally { db.close() }
     }
+    LaunchedEffect(db,queue) {
+        tileRevision.collect {
+            if(it>0) queue.trySend { entries=withContext(Dispatchers.IO) { db.entries() } }
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) {
             today = LocalDate.now()
@@ -92,15 +98,28 @@ private fun Recorder() {
         }
     }
 
-    val subPage = entry!=null || project!=null || backup
+    val subPage = entry!=null || project!=null || backup || tiles
     fun back() {
         when {
             entryId!=0L -> entryId=0L
             project!=null -> project=null
+            tiles -> tiles=false
             backup -> if(!busy) backup=false
             else -> tab=0
         }
     }
+    fun navigate(index:Int) {
+        if(busy) return
+        snackbar.currentSnackbarData?.dismiss()
+        entryId=0L
+        project=null
+        backup=false
+        tiles=false
+        tab=index
+    }
+    val ime=WindowInsets.ime
+    val density=LocalDensity.current
+    val typing by remember(ime,density) { derivedStateOf { ime.getBottom(density)>0 } }
     BackHandler(subPage || tab!=0) { back() }
     fun open(e: Entry) { snackbar.currentSnackbarData?.dismiss(); entryId=e.id }
     val selected = remember(entries,filter) {
@@ -110,7 +129,7 @@ private fun Recorder() {
     val days = remember(selected) { selected.map { it.local().toLocalDate() } }
     val trend = remember(days,today) { week(days,today) }
     val annual = remember(days) { spansOverTwoYears(days) }
-    val blank = Project(0,"",listOf(lang["备忘录"],lang["视频链接"]))
+    val blank = Project(0,"",emptyList())
     val dark = when (themeMode) { "深色" -> true; "浅色" -> false; else -> isSystemInDarkTheme() }
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val colorScheme = remember(themeColor,dark,config,context) {
@@ -142,6 +161,7 @@ private fun Recorder() {
                 val destination = when {
                     entry!=null -> Page.ENTRY
                     project!=null -> Page.PROJECT
+                    tiles -> Page.TILES
                     backup -> Page.BACKUP
                     else -> Page.ROOT
                 }
@@ -188,6 +208,7 @@ private fun Recorder() {
                     }
                         }
                     }
+                    page==Page.TILES -> TileSettings(projects,::back)
                     page==Page.BACKUP -> BackupScreen(::back,busy) { uri, importing ->
                         busy=true
                         queue.trySend {
@@ -213,7 +234,7 @@ private fun Recorder() {
                             } finally { busy=false }
                         }
                     }
-                    tab==2 -> SettingsScreen({backup=true},settingsScroll,themeColor,themeMode,
+                    tab==2 -> SettingsScreen({backup=true},{tiles=true},settingsScroll,themeColor,themeMode,
                         { themeColor=it; prefs.edit().putString("theme_color",it).apply() },
                         { themeMode=it; prefs.edit().putString("theme_mode",it).apply() },
                         { lang=it; prefs.edit().putString("language",it.tag).apply() })
@@ -263,11 +284,6 @@ private fun Recorder() {
                                     if(pair.size==1) Spacer(Modifier.weight(1f))
                                 }
                             }
-                            if(entries.isNotEmpty()) item {
-                                SectionCard(lang["最近记录"],flush=true) {
-                                    entries.take(4).forEach { e -> EntryRow(e,projects) { open(e) } }
-                                }
-                            }
                     } else {
                             item {
                                 LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -304,11 +320,11 @@ private fun Recorder() {
                     }
                 }
                 }
-                if(!subPage) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(30.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (dark) .48f else .22f), spotColor = Color.Black.copy(alpha = if (dark) .48f else .22f))) {
+                if(!typing) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(30.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (dark) .48f else .22f), spotColor = Color.Black.copy(alpha = if (dark) .48f else .22f))) {
                     Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        FloatingNavItem(lang["记录"],Icons.Default.Edit,tab==0,true){tab=0}
-                        FloatingNavItem(lang["统计"],Icons.Default.BarChart,tab==1,true){tab=1}
-                        FloatingNavItem(lang["设置"],Icons.Default.Settings,tab==2,true){tab=2}
+                        FloatingNavItem(lang["记录"],Icons.Default.Edit,tab==0,!busy){navigate(0)}
+                        FloatingNavItem(lang["统计"],Icons.Default.BarChart,tab==1,!busy){navigate(1)}
+                        FloatingNavItem(lang["设置"],Icons.Default.Settings,tab==2,!busy){navigate(2)}
                     }
                 }
             }

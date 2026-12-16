@@ -18,6 +18,16 @@ internal enum class UiLanguage(val tag: String, val label: String) {
 }
 
 private val translations = mapOf(
+    "仅计次" to Pair("僅計次","Count only"),
+    "控制中心" to Pair("控制中心","Quick Settings"),
+    "为三个快捷开关选择项目" to Pair("為三個快捷開關選擇專案","Assign projects to three recording tiles"),
+    "绑定项目后，在系统快捷设置中添加对应开关。点一次就记录一次。" to Pair("綁定專案後，在系統快速設定中加入對應開關。點一次就記錄一次。","Choose a project, then add the matching tile in Quick Settings. Tap it once to log an entry."),
+    "请先在首页创建项目" to Pair("請先在首頁建立專案","Create a project on the home screen first"),
+    "未绑定" to Pair("未綁定","Unassigned"),
+    "已添加" to Pair("已加入","Tile added"),
+    "已在控制中心" to Pair("已在控制中心","Tile already added"),
+    "可在系统快捷设置中手动添加" to Pair("可在系統快速設定中手動加入","Add the tile manually in Quick Settings"),
+    "添加到控制中心" to Pair("加入控制中心","Add to Quick Settings"),
     "按月" to Pair("按月","Monthly"),
     "按年" to Pair("按年","Yearly"),
     "上一段" to Pair("上一段","Previous period"),

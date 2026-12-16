@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SettingsScreen(openBackup: () -> Unit,scroll: ScrollState,themeColor: String,
+internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,scroll: ScrollState,themeColor: String,
                             themeMode: String,colorChange: (String) -> Unit,modeChange: (String) -> Unit,
                             languageChange: (UiLanguage) -> Unit) {
     val lang = LocalLanguage.current
@@ -67,6 +67,16 @@ internal fun SettingsScreen(openBackup: () -> Unit,scroll: ScrollState,themeColo
                         )
                     }
                 }
+            }
+        }
+        Surface(onClick = openTiles,
+            shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    SettingsHeading(Icons.Default.TouchApp, lang["控制中心"], lang["为三个快捷开关选择项目"])
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Surface(onClick = openBackup,

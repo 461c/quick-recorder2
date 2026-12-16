@@ -41,6 +41,8 @@ import kotlinx.coroutines.*
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import java.util.Locale
@@ -61,7 +63,7 @@ internal fun EntryRow(e: Entry, projects: List<Project>, open: () -> Unit) {
 }
 
 @Composable
-private fun Header(title:String,back:()->Unit,actions:@Composable RowScope.()->Unit={}) {
+internal fun Header(title:String,back:()->Unit,actions:@Composable RowScope.()->Unit={}) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         IconButton(onClick=back) { Icon(Icons.AutoMirrored.Filled.ArrowBack,LocalLanguage.current["返回"]) }
         Text(title,Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
@@ -75,15 +77,22 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
     var name by rememberSaveable { mutableStateOf(p.name) }
     var emoji by rememberSaveable { mutableStateOf(p.emoji) }
     var fields by rememberSaveable { mutableStateOf(p.fields.joinToString("\n")) }
+    var editing by rememberSaveable { mutableStateOf(p.id==0L) }
     val duplicate=projects.any { it.id!=p.id && it.name==name.trim() }
-    val rows=remember(entries,p.id) { entries.filter { it.project==p.id } }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp,22.dp,20.dp,64.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+    val rows=remember(entries,p.id) { entries.asSequence().filter { it.project==p.id }.take(4).toList() }
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp,22.dp,20.dp,116.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
         item { Header(if(p.id==0L) lang["新项目"] else p.name,back) }
         item {
-            SectionCard(lang["项目设置"]) {
+            val editAction: (() -> Unit)? = if(editing) null else ({ editing=true })
+            SectionCard(lang["项目设置"],edit=editAction) {
+                if(!editing) {
+                    SettingsHeading(Icons.Default.Tune,p.name,p.fields.joinToString(" · ").ifBlank { lang["仅计次"] })
+                } else {
+                val focus=remember { FocusRequester() }
+                LaunchedEffect(focus) { focus.requestFocus() }
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(emoji,{emoji=it},Modifier.width(88.dp),label={Text("Emoji")},singleLine=true)
-                    OutlinedTextField(name,{name=it},Modifier.weight(1f),label={Text(lang["项目名称"])},singleLine=true,isError=duplicate)
+                    OutlinedTextField(name,{name=it},Modifier.weight(1f).focusRequester(focus),label={Text(lang["项目名称"])},singleLine=true,isError=duplicate)
                 }
                 if(duplicate) Text(lang["已有同名项目"],color=MaterialTheme.colorScheme.error)
                 Spacer(Modifier.height(16.dp))
@@ -92,14 +101,13 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
                 Button(onClick={
                     save(p.copy(name=name.trim(),emoji=emoji.trim(),fields=fields.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()))
                 },enabled=name.isNotBlank() && emoji.isNotBlank() && !duplicate,modifier=Modifier.fillMaxWidth()) { Text(lang["保存"]) }
+                }
             }
         }
-        if(p.id!=0L) {
-            item { Text(lang["共 %d 次"].format(rows.size),Modifier.padding(start=10.dp),style=MaterialTheme.typography.titleMedium) }
-            items(rows,key={it.id}) { e ->
-                Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
-                    EntryRow(e,projects) { open(e) }
-                }
+        if(p.id!=0L) item {
+            SectionCard(lang["最近记录"],flush=true) {
+                if(rows.isEmpty()) Text(lang["这里还没有记录"],Modifier.padding(22.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+                rows.forEach { e -> EntryRow(e,projects) { open(e) } }
             }
         }
     }
@@ -129,7 +137,7 @@ internal fun Detail(e:Entry,p:Project,theme:Int,back:()->Unit,save:(Entry?)->Uni
         Header(p.name,back) {
             IconButton(onClick={deleting=true}) { Icon(Icons.Default.DeleteOutline,lang["删除"]) }
         }
-        LazyColumn(verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(top=14.dp,bottom=64.dp)) {
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(top=14.dp,bottom=116.dp)) {
             item {
                 SectionCard(lang["时间"],edit={pickTime(context,theme,e,save)}) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -163,7 +171,9 @@ internal fun Detail(e:Entry,p:Project,theme:Int,back:()->Unit,save:(Entry?)->Uni
     field?.let { key ->
         var draft by rememberSaveable(key) { mutableStateOf(e.values[key].orEmpty()) }
         AlertDialog(onDismissRequest={field=null},title={Text(key)},text={
-            OutlinedTextField(draft,{draft=it},Modifier.fillMaxWidth(),minLines=3,maxLines=8)
+            val focus=remember { FocusRequester() }
+            LaunchedEffect(focus) { focus.requestFocus() }
+            OutlinedTextField(draft,{draft=it},Modifier.fillMaxWidth().focusRequester(focus),minLines=3,maxLines=8)
         },confirmButton={Button(onClick={
             save(e.copy(values=if(draft.isBlank()) e.values-key else e.values+(key to draft)))
             field=null
