@@ -4,12 +4,10 @@
 
 设置支持简体中文、繁體中文和英文。历史备份导出明文 JSON，导入会追加记录，重复导入会产生副本。卸载前请先备份。
 
-[下载 APK](https://github.com/461c/quick-recorder2/raw/refs/heads/apk/QuickRecorder.apk) · [并排安装版](https://github.com/461c/quick-recorder2/raw/refs/heads/apk/QuickRecorder-Parallel.apk) · [构建](https://github.com/461c/quick-recorder2/actions)
+[下载 APK](https://github.com/461c/quick-recorder2/raw/refs/heads/apk/QuickRecorder.apk) · [构建](https://github.com/461c/quick-recorder2/actions)
 
-Android 8+，JDK 17、SDK 35、Gradle 8.9。运行 gradle testDebugUnitTest assembleRelease。CI 从 apk 分支的安装包读取上一版版本号，每次发布 versionCode 与版本名的次版本各加一。两个包必须与 1.1 的证书指纹一致。原测试签名来自缓存，可用仓库密钥 RECORDER_JKS_BASE64 恢复同一份 JKS。密钥缺失或证书不符会停止发布。
+Android 8+，JDK 17、SDK 35、Gradle 8.9。运行 gradle testDebugUnitTest assembleRelease。CI 从 apk 分支的安装包读取上一版版本号，每次发布 versionCode 与版本名的次版本各加一。安装包必须与 1.1 的证书指纹一致。原测试签名来自缓存，可用仓库密钥 RECORDER_JKS_BASE64 恢复同一份 JKS。密钥缺失或证书不符会停止发布。
 
 界面组件、配色和导航改编自 [拾句](https://github.com/461c/get-your-mean)，保留 Apache 2.0 许可。
 
 每次推送到 main 都会自动测试、构建并验证安装包签名，然后将 QuickRecorder.apk 和 SHA256SUMS 发布至 apk 分支。
-
-并排安装版使用独立包名，数据与常规版隔离。如果提示签名不一致，请保留旧应用并选择并排安装版。
