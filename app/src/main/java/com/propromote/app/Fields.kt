@@ -1,5 +1,7 @@
 package com.propromote.app
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
@@ -150,10 +152,16 @@ internal fun FieldsEditor(fields:List<Pair<String,FieldSpec>>,scroll:LazyListSta
         key(name) {
             val active=dragged==name
             val colors=MaterialTheme.colorScheme
+            val tint by animateColorAsState(if(active) colors.primaryContainer else colors.surfaceContainerLow,tween(180),label="字段高亮")
+            val position=remember { Animatable(i*height) }
+            LaunchedEffect(i,active,height) {
+                if(active) position.snapTo(i*height)
+                else position.animateTo(i*height,tween(210,easing=FastOutSlowInEasing))
+            }
             Row(Modifier.fillMaxWidth().height(56.dp).zIndex(if(active) 1f else 0f)
                 .onGloballyPositioned { if(dragged==name) top=it.positionInRoot().y-viewportTop-shift }
-                .graphicsLayer { translationY=if(active) shift else 0f }
-                .background(if(active) colors.primaryContainer else colors.surfaceContainerLow)
+                .graphicsLayer { translationY=if(active) shift else position.value-i*height }
+                .background(tint)
                 .pointerInput(name,height) {
                     detectDragGesturesAfterLongPress(
                         onDragStart={ dragged=name; shift=0f; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
@@ -163,9 +171,7 @@ internal fun FieldsEditor(fields:List<Pair<String,FieldSpec>>,scroll:LazyListSta
                     )
                 }.clickable { index=i }.padding(horizontal=20.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Icon(spec.kind.symbol(),null,tint=colors.primary)
                 Text(name,Modifier.weight(1f),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text(lang[spec.kind.label],style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
                 Icon(Icons.Default.DragHandle,lang["长按拖动排序"],Modifier.size(22.dp),tint=colors.onSurfaceVariant)
             }
         }

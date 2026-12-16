@@ -39,7 +39,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
 private enum class Page(val depth:Int) {
-    ROOT(0), WIDGETS(1), APPEARANCE(1), DAY(1), PROJECT(1), PRIVACY(1), BACKUP(1), TILES(1), ENTRY(2)
+    ROOT(0), WIDGETS(1), APPEARANCE(1), DAY(1), PROJECT(1), PRIVACY(1), BACKUP(1), ENTRY(2)
 }
 
 internal enum class Transfer { EXPORT, IMPORT, LEGACY }
@@ -175,7 +175,6 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
     var widgets by rememberSaveable { mutableStateOf(false) }
     var appearance by rememberSaveable { mutableStateOf(false) }
     var privacy by rememberSaveable { mutableStateOf(false) }
-    var tiles by rememberSaveable { mutableStateOf(false) }
     var backup by remember { mutableStateOf(picked!=null) }
     var busy by remember { mutableStateOf(false) }
     val db = remember { Records(context.applicationContext) }
@@ -186,8 +185,9 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
     var projects by remember { mutableStateOf(emptyList<Project>()) }
     var entries by remember { mutableStateOf(emptyList<Entry>()) }
     var project by remember { mutableStateOf<Project?>(null) }
+    var unitSize by rememberSaveable { mutableIntStateOf(0) }
     var day by rememberSaveable { mutableStateOf<Long?>(null) }
-    var recent by rememberSaveable { mutableStateOf(false) }
+    var recent by remember { mutableStateOf(prefs.getBoolean("home_recent",false)) }
     var entryId by rememberSaveable { mutableLongStateOf(0L) }
     val entry = entries.firstOrNull { it.id==entryId }
     var today by remember { mutableStateOf(LocalDate.now()) }
@@ -241,7 +241,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
     }
 
     var navigationEpoch by remember { mutableIntStateOf(0) }
-    val subPage = day!=null || entry!=null || project!=null || backup || tiles || privacy || appearance || widgets
+    val subPage = day!=null || entry!=null || project!=null || backup || privacy || appearance || widgets
     fun back() {
         when {
             entryId!=0L -> entryId=0L
@@ -250,9 +250,8 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
             widgets -> widgets=false
             appearance -> appearance=false
             privacy -> privacy=false
-            tiles -> tiles=false
             backup -> if(!busy) { clearFile(); backup=false }
-            else -> { navigationEpoch++; tab=0 }
+            else -> { navigationEpoch++; filter=0L; tab=0 }
         }
     }
     fun navigate(index:Int) {
@@ -263,11 +262,11 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
         project=null
         clearFile()
         backup=false
-        tiles=false
         widgets=false
         appearance=false
         privacy=false
         navigationEpoch++
+        filter=0L
         tab=index
     }
     val ime=WindowInsets.ime
@@ -294,7 +293,8 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
         activity?.window?.let { window ->
             WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !dark
             WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !dark
-            if (Build.VERSION.SDK_INT >= 29) window.isStatusBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
         }
     }
     MaterialTheme(colorScheme = colorScheme) {
@@ -313,6 +313,11 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
 
                 val settingsScroll = rememberScrollState()
                 val pageState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                fun openRange(date:LocalDate,unit:Int) {
+                    unitSize=unit
+                    pageState.removeState("date-$unit-${date.toEpochDay()}")
+                    day=date.toEpochDay()
+                }
                 val destination = when {
                     entry!=null -> Page.ENTRY
                     day!=null -> Page.DAY
@@ -320,14 +325,13 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     widgets -> Page.WIDGETS
                     appearance -> Page.APPEARANCE
                     privacy -> Page.PRIVACY
-                    tiles -> Page.TILES
                     backup -> Page.BACKUP
                     else -> Page.ROOT
                 }
                 val travel = with(LocalDensity.current) { 32.dp.roundToPx() }
                 if(unavailable) Text(lang["无法解锁本机数据，请勿卸载或清除数据"],Modifier.padding(32.dp))
                 else if(!ready) LinearProgressIndicator(Modifier.fillMaxWidth())
-                else AnimatedContent(targetState=destination,modifier=Modifier.fillMaxSize(),
+                else AnimatedContent(targetState=destination,modifier=Modifier.fillMaxSize().navigationFade(!typing),
                     contentAlignment=Alignment.TopStart,transitionSpec={
                         val direction = targetState.depth.compareTo(initialState.depth)
                         if(direction==0) {
@@ -359,8 +363,9 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     }
                     page==Page.DAY -> {
                         val initialDay=remember { day } ?: return@AnimatedContent
-                        pageState.SaveableStateProvider("date-$initialDay") {
-                            DayPage(LocalDate.ofEpochDay(initialDay),selected,projects,::back,::open)
+                        val initialUnit=remember { unitSize }
+                        pageState.SaveableStateProvider("date-$initialUnit-$initialDay") {
+                            DayPage(LocalDate.ofEpochDay(initialDay),initialUnit,selected,projects,::back,::open)
                         }
                     }
                     page==Page.PROJECT -> {
@@ -397,7 +402,6 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                         { themeMode=it; prefs.edit().putString("theme_mode",it).apply() },
                         { lang=it; prefs.edit().putString("language",it.tag).apply() })
                     page==Page.PRIVACY -> PrivacyScreen(host,::back)
-                    page==Page.TILES -> TileSettings(projects,::back)
                     page==Page.BACKUP -> BackupScreen(::back,busy,host::choose,picked,clearFile) { file, password, includeImages ->
                         val importing=file.mode!=Transfer.EXPORT
                         clearFile()
@@ -426,7 +430,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                             } finally { password.fill(0.toChar()); busy=false }
                         }
                     }
-                    tab==2 -> SettingsScreen({backup=true},{tiles=true},{privacy=true},{appearance=true},{widgets=true},settingsScroll)
+                    tab==2 -> SettingsScreen({backup=true},{privacy=true},{appearance=true},{widgets=true},settingsScroll)
                     else -> pageState.SaveableStateProvider("root") {
                     LazyColumn(Modifier.fillMaxSize(),state=listState,
                         contentPadding=PaddingValues(18.dp,PageHeadingTop,18.dp,116.dp),
@@ -445,7 +449,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                                     },label="首页概览"
                                 ) { showRecent ->
                                     val title=if(showRecent) lang["最近记录"] else lang["今天"]+"  ·  "+today.format(DateTimeFormatter.ofPattern("MM / dd"))
-                                    SectionCard(title,flush=showRecent,mirrored=showRecent,swap={recent=!recent}) {
+                                    SectionCard(title,flush=showRecent,mirrored=showRecent,swap={recent=!recent; prefs.edit().putBoolean("home_recent",recent).apply()}) {
                                         if(showRecent) {
                                             if(entries.isEmpty()) Text(lang["这里还没有记录"],Modifier.padding(22.dp),color=colors.onSurfaceVariant)
                                             entries.take(2).forEach { row ->
@@ -503,22 +507,17 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                                     }
                                 }
                             }
-                            spacedItem(key="calendar-$filter") {
-                                ActivityCalendar(days,today) { date ->
-                                    val epoch=date.toEpochDay()
-                                    pageState.removeState("date-$epoch")
-                                    day=epoch
-                                }
-                            }
-                            spacedItem(key="months-$filter") { PeriodChart(days,today,false) }
-                            if(annual) spacedItem(key="years-$filter") { PeriodChart(days,today,true) }
+                            if(filter==0L && selected.isNotEmpty()) spacedItem(key="share") { ShareCard(selected,projects) }
+                            spacedItem(key="calendar-$filter") { ActivityCalendar(days,today) { openRange(it,0) } }
+                            spacedItem(key="months-$filter") { PeriodChart(days,today,false) { openRange(it,1) } }
+                            if(annual) spacedItem(key="years-$filter") { PeriodChart(days,today,true) { openRange(it,2) } }
                     }
                     }
                     }
                 }
                 }
                 }
-                if(!typing) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(30.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (dark) .48f else .22f), spotColor = Color.Black.copy(alpha = if (dark) .48f else .22f))) {
+                if(!typing) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(14.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (dark) .48f else .22f), spotColor = Color.Black.copy(alpha = if (dark) .48f else .22f))) {
                     Row(Modifier.padding(5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         FloatingNavItem(lang["记录"],Icons.Default.Edit,tab==0,!busy){navigate(0)}
                         FloatingNavItem(lang["统计"],Icons.Default.BarChart,tab==1,!busy){navigate(1)}

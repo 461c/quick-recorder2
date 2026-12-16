@@ -2,7 +2,7 @@ package com.propromote.app
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clipToBounds
@@ -81,7 +81,8 @@ private fun WindowCard(offset:Int,previous:Boolean,next:Boolean,
                 },
                 onHorizontalDrag={change,delta -> change.consume(); distance+=delta}
             )
-        }.padding(horizontal=14.dp,vertical=12.dp)) {
+        }) {
+            Box(Modifier.fillMaxWidth().height(52.dp).background(LocalCardHeaderColor.current))
             AnimatedContent(targetState=offset,modifier=Modifier.fillMaxWidth().clipToBounds(),
                 transitionSpec={
                     val sign=if(targetState>initialState) 1 else -1
@@ -90,10 +91,10 @@ private fun WindowCard(offset:Int,previous:Boolean,next:Boolean,
                     val exit=slideOutHorizontally(tween(225,easing=curve)){-sign*it/5}+fadeOut(tween(120))
                     (enter togetherWith exit).using(SizeTransform { _,_ -> tween(245,easing=curve) })
                 },label="统计范围") { index -> body(index) }
-            IconButton(onClick={move(offset-1)},enabled=previous,modifier=Modifier.align(Alignment.TopStart)) {
+            IconButton(onClick={move(offset-1)},enabled=previous,modifier=Modifier.padding(horizontal=6.dp,vertical=2.dp).align(Alignment.TopStart)) {
                 Icon(Icons.Default.ChevronLeft,lang["上一段"])
             }
-            IconButton(onClick={move(offset+1)},enabled=next,modifier=Modifier.align(Alignment.TopEnd)) {
+            IconButton(onClick={move(offset+1)},enabled=next,modifier=Modifier.padding(horizontal=6.dp,vertical=2.dp).align(Alignment.TopEnd)) {
                 Icon(Icons.Default.ChevronRight,lang["下一段"])
             }
         }
@@ -102,13 +103,13 @@ private fun WindowCard(offset:Int,previous:Boolean,next:Boolean,
 
 @Composable
 private fun RangeTitle(label:String) {
-    Box(Modifier.fillMaxWidth().height(48.dp).padding(horizontal=44.dp),contentAlignment=Alignment.Center) {
-        Text(label,style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1)
+    Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal=44.dp),contentAlignment=Alignment.Center) {
+        Text(label,style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onPrimaryContainer,maxLines=1)
     }
 }
 
 @Composable
-internal fun PeriodChart(days:List<LocalDate>,today:LocalDate,yearly:Boolean) {
+internal fun PeriodChart(days:List<LocalDate>,today:LocalDate,yearly:Boolean,open:(LocalDate)->Unit) {
     val lang=LocalLanguage.current
     val colors=MaterialTheme.colorScheme
     var offset by rememberSaveable { mutableIntStateOf(0) }
@@ -121,11 +122,11 @@ internal fun PeriodChart(days:List<LocalDate>,today:LocalDate,yearly:Boolean) {
         Column(Modifier.fillMaxWidth().padding(bottom=10.dp)) {
             RangeTitle(data.starts.first().format(pattern)+" – "+data.starts.last().format(pattern))
             Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment=Alignment.Bottom) {
+            Row(Modifier.padding(horizontal=14.dp,vertical=8.dp),verticalAlignment=Alignment.Bottom) {
                 data.starts.forEachIndexed { i,start ->
                     val n=data.counts[i]
                     val active=if(yearly) start.year==today.year else start==today.withDayOfMonth(1)
-                    Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Column(Modifier.weight(1f).clickable(enabled=n>0) { open(start) },horizontalAlignment=Alignment.CenterHorizontally) {
                         Text(n.toString(),style=MaterialTheme.typography.labelSmall)
                         Spacer(Modifier.padding(vertical=7.dp).width(18.dp)
                             .height((5+84f*n/peak).dp)
@@ -153,8 +154,9 @@ internal fun ActivityCalendar(days:List<LocalDate>,today:LocalDate,open:(LocalDa
         val padding=target.atDay(1).dayOfWeek.value-1
         val formatter=DateTimeFormatter.ofPattern("yyyy.MM")
         val labels=if(lang==UiLanguage.ENGLISH) "MTWTFSS" else "一二三四五六日"
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(start=14.dp,end=14.dp,bottom=14.dp)) {
             RangeTitle(target.format(formatter))
+            Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth()) {
                 labels.forEach { label ->
                     Box(Modifier.weight(1f).height(28.dp),contentAlignment=Alignment.Center) {

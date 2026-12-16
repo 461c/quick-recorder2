@@ -140,7 +140,8 @@ internal fun WidgetSettings(projects:List<Project>,back:()->Unit) {
     var selected by remember { mutableLongStateOf(context.widgetProject()) }
     val titles=listOf("快速记录","今日概览","月度日历")
     val icons=listOf(Icons.Default.AddCircleOutline,Icons.Default.Today,Icons.Default.CalendarMonth)
-    SettingsPage(lang["小组件"],back) {
+    SettingsPage(lang["快捷方式"],back) {
+        Text(lang["小组件"],style=MaterialTheme.typography.titleMedium)
         Text(lang["桌面只显示汇总，不显示项目名称和内容。"],style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         titles.forEachIndexed { index,title ->
             Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
@@ -163,6 +164,7 @@ internal fun WidgetSettings(projects:List<Project>,back:()->Unit) {
                 }
             }
         }
+        TileSettings(projects)
     }
     if(choosing) AlertDialog(onDismissRequest={choosing=false},title={Text(lang["选择项目"])},text={
         LazyColumn(Modifier.heightIn(max=360.dp)) {

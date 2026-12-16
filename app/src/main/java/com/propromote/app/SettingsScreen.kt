@@ -81,7 +81,7 @@ internal fun AppearanceScreen(back:()->Unit,themeColor:String,themeMode:String,
 }
 
 @Composable
-internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,openPrivacy: () -> Unit,openAppearance:()->Unit,openWidgets:()->Unit,scroll:ScrollState) {
+internal fun SettingsScreen(openBackup: () -> Unit,openPrivacy: () -> Unit,openAppearance:()->Unit,openWidgets:()->Unit,scroll:ScrollState) {
     val lang = LocalLanguage.current
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start=22.dp,top=PageHeadingTop,end=22.dp,bottom=22.dp),
@@ -102,7 +102,7 @@ internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,openPri
             modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    SettingsHeading(Icons.Default.Widgets, lang["小组件"], lang["桌面快捷记录与统计"])
+                    SettingsHeading(Icons.Default.Bolt, lang["快捷方式"], lang["小组件与控制中心"])
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -113,16 +113,6 @@ internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,openPri
             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     SettingsHeading(Icons.Default.Lock, lang["隐私安全"], lang["访问与显示保护"])
-                }
-                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Surface(onClick = openTiles,
-            shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
-                    SettingsHeading(Icons.Default.TouchApp, lang["控制中心"], lang["为快捷开关选择项目"])
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }

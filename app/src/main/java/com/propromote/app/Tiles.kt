@@ -93,7 +93,7 @@ abstract class RecorderTile(private val slot:Int):TileService() {
 }
 
 @Composable
-internal fun TileSettings(projects:List<Project>,back:()->Unit) {
+internal fun TileSettings(projects:List<Project>) {
     val context=LocalContext.current
     val lang=LocalLanguage.current
     var choosing by rememberSaveable { mutableIntStateOf(0) }
@@ -105,7 +105,8 @@ internal fun TileSettings(projects:List<Project>,back:()->Unit) {
         selected[choosing]=id
         choosing=0
     }
-    SettingsPage(lang["控制中心"],back) {
+    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text(lang["控制中心"],style=MaterialTheme.typography.titleMedium)
         Text(lang["绑定项目后，在系统快捷设置中添加对应开关。点一次就记录一次。"],
             color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
         if(projects.isEmpty()) Text(lang["请先在首页创建项目"])

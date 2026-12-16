@@ -18,6 +18,10 @@ internal enum class UiLanguage(val tag: String, val label: String) {
 }
 
 private val translations = mapOf(
+    "快捷方式" to Pair("捷徑","Shortcuts"),
+    "小组件与控制中心" to Pair("小工具與控制中心","Widgets and Quick Settings"),
+    "项目占比" to Pair("專案占比","Project breakdown"),
+    "%d 次" to Pair("%d 次","%d entries"),
     "长按拖动排序" to Pair("長按拖動排序","Hold and drag to reorder"),
     "小组件" to Pair("小工具","Widgets"),
     "桌面快捷记录与统计" to Pair("桌面快速紀錄與統計","Home screen shortcuts and stats"),

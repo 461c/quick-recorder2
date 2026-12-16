@@ -1,5 +1,8 @@
 package com.propromote.app
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.alpha
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import android.content.Context
@@ -71,8 +74,9 @@ internal fun LazyListScope.recordSection(rows:List<Entry>,projects:List<Project>
     itemsIndexed(rows,key={_,e -> "record-"+e.id }) { index,e ->
         val project=projects.first { it.id==e.project }
         val marked=e.id in selected
+        val tint by animateColorAsState(if(marked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,tween(180),label="记录高亮")
         Surface(shape=if(index==rows.lastIndex) bottom else androidx.compose.ui.graphics.RectangleShape,
-            color=if(marked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow) {
+            color=tint) {
             Box(Modifier.fillMaxWidth().combinedClickable(
                 onLongClick={toggle(e.id)},
                 onClick={if(selected.isEmpty()) open(e) else toggle(e.id)}
@@ -85,7 +89,7 @@ internal fun LazyListScope.recordSection(rows:List<Entry>,projects:List<Project>
 }
 
 @Composable
-internal fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false,checked:Boolean?=null,edit:(()->Unit)?=null) {
+internal fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false,checked:Boolean?=null,canEdit:Boolean=true,edit:(()->Unit)?=null) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=16.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
@@ -96,7 +100,7 @@ internal fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false,checked:Bo
             Text(p.name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
             Text(subtitle,style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
         }
-        if(edit!=null) IconButton(onClick=edit) { Icon(Icons.Default.Edit,LocalLanguage.current["编辑"],tint=colors.primary) }
+        if(edit!=null) IconButton(onClick=edit,enabled=canEdit,modifier=Modifier.alpha(animateFloatAsState(if(canEdit) 1f else 0f,tween(165),label="编辑按钮").value)) { Icon(Icons.Default.Edit,LocalLanguage.current["编辑"],tint=colors.primary) }
         if(checked!=null) Checkbox(checked,onCheckedChange=null)
         if(arrow) Icon(Icons.Default.ChevronRight,null,tint=colors.onSurfaceVariant)
     }
@@ -109,7 +113,13 @@ internal fun Header(title:String,back:()->Unit,scrolled:Boolean=false,actions:@C
         Text(title,Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
         actions()
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(if(scrolled) MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f) else Color.Transparent))
+    val line=MaterialTheme.colorScheme.onSurface
+    val opacity by animateFloatAsState(if(scrolled) .10f else 0f,tween(135),label="标题分隔线")
+    Spacer(Modifier.fillMaxWidth().height(1.dp).drawBehind {
+        val edge=20.dp.toPx()
+        drawLine(line.copy(alpha=opacity),androidx.compose.ui.geometry.Offset(-edge,0f),
+            androidx.compose.ui.geometry.Offset(size.width+edge,0f),strokeWidth=1f)
+    })
 }
 
 @Composable
@@ -138,7 +148,7 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
         spacedItem {
             Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
                 if(!editing) {
-                    ProjectRow(p,p.fields.joinToString(" · ").ifBlank { lang["仅计次"] },edit=if(selected.isEmpty()) ({editing=true}) else null)
+                    ProjectRow(p,p.fields.joinToString(" · ").ifBlank { lang["仅计次"] },canEdit=selected.isEmpty(),edit={editing=true})
                 } else Column(Modifier.fillMaxWidth().padding(vertical=20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(horizontal=20.dp)) {
                 val focus=remember { FocusRequester() }
@@ -300,22 +310,24 @@ internal fun pickerTheme(color:String,dark:Boolean):Int = when(color) {
 }
 
 @Composable
-internal fun DayPage(date:LocalDate,entries:List<Entry>,projects:List<Project>,back:()->Unit,open:(Entry)->Unit) {
+internal fun DayPage(date:LocalDate,unit:Int,entries:List<Entry>,projects:List<Project>,back:()->Unit,open:(Entry)->Unit) {
     val lang=LocalLanguage.current
-    val format=DateTimeFormatter.ofPattern(if(lang==UiLanguage.ENGLISH) "MMM d, yyyy" else "yyyy年M月d日",Locale.forLanguageTag(lang.tag))
-    val rows=remember(date,entries) { entriesOn(date,entries) }
+    val pattern=if(lang==UiLanguage.ENGLISH) listOf("MMM d, yyyy","MMMM yyyy","yyyy") else listOf("yyyy年M月d日","yyyy年M月","yyyy年")
+    val format=DateTimeFormatter.ofPattern(pattern[unit],Locale.forLanguageTag(lang.tag))
+    val rows=remember(date,unit,entries) { entriesInRange(date,unit,entries) }
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
         val scroll=rememberLazyListState()
         Header(date.format(format),back,scroll.canScrollBackward)
         LazyColumn(Modifier.fillMaxSize(),state=scroll,contentPadding=PaddingValues(top=14.dp,bottom=116.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            if(rows.isNotEmpty()) item { ShareCard(rows,projects) }
             if(rows.isEmpty()) item {
                 Text(lang["这里还没有记录"],Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
             }
             items(rows,key={it.id}) { row ->
                 val owner=projects.first { it.id==row.project }
                 Surface(onClick={open(row)},shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
-                    ProjectRow(owner,row.local().format(DateTimeFormatter.ofPattern("HH:mm")),true)
+                    ProjectRow(owner,row.local().format(DateTimeFormatter.ofPattern(if(unit==0) "HH:mm" else "MM-dd  HH:mm")),true)
                 }
             }
         }
@@ -323,4 +335,10 @@ internal fun DayPage(date:LocalDate,entries:List<Entry>,projects:List<Project>,b
 }
 
 internal fun entriesOn(date:LocalDate,entries:List<Entry>) =
-    entries.filter { it.local().toLocalDate()==date }.sortedWith(compareBy<Entry>{it.time}.thenBy{it.id})
+    entriesInRange(date,0,entries)
+
+internal fun entriesInRange(date:LocalDate,unit:Int,entries:List<Entry>):List<Entry> {
+    val end=when(unit) { 2->date.plusYears(1); 1->date.plusMonths(1); else->date.plusDays(1) }
+    return entries.filter { val d=it.local().toLocalDate(); d>=date && d<end }
+        .sortedWith(compareBy<Entry>{it.time}.thenBy{it.id})
+}

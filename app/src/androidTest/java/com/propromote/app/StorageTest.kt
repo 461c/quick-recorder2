@@ -6,6 +6,20 @@ import org.junit.Assert.*
 import java.io.ByteArrayOutputStream
 
 class StorageTest {
+    @Test fun sharesAndCalendarBoundaries() {
+        val counts=listOf(1,2,1)
+        assertEquals(0,ringIndex(counts,360.0))
+        assertEquals(1,ringIndex(counts,90.0))
+        assertEquals(2,ringIndex(counts,-0.1))
+        val jan=java.time.LocalDate.of(2024,1,1)
+        fun record(day:java.time.LocalDate,id:Long)=Entry(id,1L,
+            day.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),emptyMap())
+        val rows=listOf(record(jan.plusYears(1),4),record(jan.plusDays(59),3),record(jan,2),record(jan.minusDays(1),1))
+        assertEquals(listOf(2L,3L),entriesInRange(jan,2,rows).map { it.id })
+        assertEquals(listOf(3L),entriesInRange(jan.plusMonths(1),1,rows).map { it.id })
+        assertEquals(listOf(2L),entriesInRange(jan,0,rows).map { it.id })
+    }
+
     @Test fun widgetLayoutsInflateAsRemoteViews() {
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val context=instrumentation.targetContext
