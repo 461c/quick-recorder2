@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="180dp" android:height="100dp" android:viewportWidth="180" android:viewportHeight="100">
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".65" android:pathData="M5,5h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M30,5h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M55,5h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".65" android:pathData="M80,5h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M105,5h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M130,5h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".65" android:pathData="M155,5h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M5,30h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M30,30h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".65" android:pathData="M55,30h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M80,30h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M105,30h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".65" android:pathData="M130,30h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M155,30h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M5,55h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".65" android:pathData="M30,55h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M55,55h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M80,55h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".65" android:pathData="M105,55h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M130,55h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M155,55h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".65" android:pathData="M5,80h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M30,80h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M55,80h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".65" android:pathData="M80,80h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M105,80h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".12" android:pathData="M130,80h18v16h-18z"/>
+    <path android:fillColor="@color/widget_ink" android:fillAlpha=".65" android:pathData="M155,80h18v16h-18z"/>
+</vector>

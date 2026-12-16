@@ -81,7 +81,7 @@ internal fun AppearanceScreen(back:()->Unit,themeColor:String,themeMode:String,
 }
 
 @Composable
-internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,openPrivacy: () -> Unit,openAppearance:()->Unit,scroll:ScrollState) {
+internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,openPrivacy: () -> Unit,openAppearance:()->Unit,openWidgets:()->Unit,scroll:ScrollState) {
     val lang = LocalLanguage.current
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start=22.dp,top=PageHeadingTop,end=22.dp,bottom=22.dp),
@@ -93,6 +93,16 @@ internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,openPri
             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     SettingsHeading(Icons.Default.Palette, lang["外观"], lang["主题与语言"])
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Surface(onClick = openWidgets,
+            shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    SettingsHeading(Icons.Default.Widgets, lang["小组件"], lang["桌面快捷记录与统计"])
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }

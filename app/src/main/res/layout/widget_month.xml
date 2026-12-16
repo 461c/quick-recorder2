@@ -1,0 +1,11 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center" android:padding="12dp"
+    android:background="@drawable/widget_panel">
+
+    <TextView android:id="@+id/widget_title" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:text="月度日历" android:textSize="14sp"
+        android:textColor="@color/widget_ink" android:maxLines="2" android:ellipsize="end"/>
+    <ImageView android:id="@+id/widget_calendar" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:layout_marginTop="6dp" android:scaleType="fitCenter" android:contentDescription="月度日历" android:src="@drawable/widget_sample"/>
+</LinearLayout>

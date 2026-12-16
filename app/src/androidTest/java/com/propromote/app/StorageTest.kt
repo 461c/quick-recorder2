@@ -6,6 +6,19 @@ import org.junit.Assert.*
 import java.io.ByteArrayOutputStream
 
 class StorageTest {
+    @Test fun widgetLayoutsInflateAsRemoteViews() {
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val context=instrumentation.targetContext
+        instrumentation.runOnMainSync {
+            for(layout in listOf(R.layout.widget_quick,R.layout.widget_summary,R.layout.widget_month)) {
+                val root=android.widget.RemoteViews(context.packageName,layout)
+                    .apply(context,android.widget.FrameLayout(context))
+                assertEquals(R.id.widget_root,root.id)
+                assertNotNull(root.findViewById<android.widget.TextView>(R.id.widget_title))
+            }
+        }
+    }
+
     @Test fun minutePrecisionAndScopedBatchDelete() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val file="test-"+java.util.UUID.randomUUID()+".db"

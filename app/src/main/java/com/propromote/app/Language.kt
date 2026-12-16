@@ -18,6 +18,19 @@ internal enum class UiLanguage(val tag: String, val label: String) {
 }
 
 private val translations = mapOf(
+    "长按拖动排序" to Pair("長按拖動排序","Hold and drag to reorder"),
+    "小组件" to Pair("小工具","Widgets"),
+    "桌面快捷记录与统计" to Pair("桌面快速紀錄與統計","Home screen shortcuts and stats"),
+    "快速记录" to Pair("快速紀錄","Quick entry"),
+    "今日概览" to Pair("今日概覽","Today"),
+    "月度日历" to Pair("每月日曆","Monthly calendar"),
+    "桌面只显示汇总，不显示项目名称和内容。" to Pair("桌面只顯示彙總，不顯示專案名稱和內容。","Widgets show activity totals without project names or entry details."),
+    "点加号记录一次" to Pair("點加號紀錄一次","Tap + to record once"),
+    "查看今天的记录次数" to Pair("查看今天的紀錄次數","See today’s count"),
+    "查看本月记录分布" to Pair("查看本月紀錄分布","See this month’s activity"),
+    "选择项目" to Pair("選擇專案","Choose a project"),
+    "请长按桌面手动添加小组件" to Pair("請長按桌面手動加入小工具","Touch and hold the home screen to add a widget"),
+    "添加到桌面" to Pair("加入桌面","Add to home screen"),
     "选择" to Pair("選擇","Choice"),
     "评价" to Pair("評價","Rating"),
     "允许多选" to Pair("允許多選","Allow multiple"),

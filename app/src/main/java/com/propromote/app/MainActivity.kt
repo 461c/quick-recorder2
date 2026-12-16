@@ -39,7 +39,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
 private enum class Page(val depth:Int) {
-    ROOT(0), APPEARANCE(1), DAY(1), PROJECT(1), PRIVACY(1), BACKUP(1), TILES(1), ENTRY(2)
+    ROOT(0), WIDGETS(1), APPEARANCE(1), DAY(1), PROJECT(1), PRIVACY(1), BACKUP(1), TILES(1), ENTRY(2)
 }
 
 internal enum class Transfer { EXPORT, IMPORT, LEGACY }
@@ -172,6 +172,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
     var themeColor by remember { mutableStateOf(prefs.getString("theme_color","系统") ?: "系统") }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode","跟随系统") ?: "跟随系统") }
     var lang by remember { mutableStateOf(UiLanguage.entries.firstOrNull { it.tag==prefs.getString("language","") } ?: UiLanguage.SIMPLIFIED) }
+    var widgets by rememberSaveable { mutableStateOf(false) }
     var appearance by rememberSaveable { mutableStateOf(false) }
     var privacy by rememberSaveable { mutableStateOf(false) }
     var tiles by rememberSaveable { mutableStateOf(false) }
@@ -240,12 +241,13 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
     }
 
     var navigationEpoch by remember { mutableIntStateOf(0) }
-    val subPage = day!=null || entry!=null || project!=null || backup || tiles || privacy || appearance
+    val subPage = day!=null || entry!=null || project!=null || backup || tiles || privacy || appearance || widgets
     fun back() {
         when {
             entryId!=0L -> entryId=0L
             day!=null -> day=null
             project!=null -> project=null
+            widgets -> widgets=false
             appearance -> appearance=false
             privacy -> privacy=false
             tiles -> tiles=false
@@ -262,6 +264,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
         clearFile()
         backup=false
         tiles=false
+        widgets=false
         appearance=false
         privacy=false
         navigationEpoch++
@@ -286,6 +289,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
         if (dark) baseColors.copy(surface = Color.Black, background = Color.Black) else baseColors.copy(surfaceContainerLow = lerp(baseColors.surfaceContainerLow, baseColors.primary, .025f))
     }
     val activity = context as? ComponentActivity
+    LaunchedEffect(ready,entries,projects,today,lang) { if(ready) refreshWidgets(context) }
     LaunchedEffect(activity,dark) {
         activity?.window?.let { window ->
             WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !dark
@@ -313,6 +317,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     entry!=null -> Page.ENTRY
                     day!=null -> Page.DAY
                     project!=null -> Page.PROJECT
+                    widgets -> Page.WIDGETS
                     appearance -> Page.APPEARANCE
                     privacy -> Page.PRIVACY
                     tiles -> Page.TILES
@@ -386,6 +391,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     }
                         }
                     }
+                    page==Page.WIDGETS -> WidgetSettings(projects,::back)
                     page==Page.APPEARANCE -> AppearanceScreen(::back,themeColor,themeMode,
                         { themeColor=it; prefs.edit().putString("theme_color",it).apply() },
                         { themeMode=it; prefs.edit().putString("theme_mode",it).apply() },
@@ -420,7 +426,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                             } finally { password.fill(0.toChar()); busy=false }
                         }
                     }
-                    tab==2 -> SettingsScreen({backup=true},{tiles=true},{privacy=true},{appearance=true},settingsScroll)
+                    tab==2 -> SettingsScreen({backup=true},{tiles=true},{privacy=true},{appearance=true},{widgets=true},settingsScroll)
                     else -> pageState.SaveableStateProvider("root") {
                     LazyColumn(Modifier.fillMaxSize(),state=listState,
                         contentPadding=PaddingValues(18.dp,PageHeadingTop,18.dp,116.dp),

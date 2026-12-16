@@ -1,5 +1,7 @@
 package com.propromote.app
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
@@ -121,6 +123,7 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
     val duplicate=projects.any { it.id!=p.id && it.name==name.trim() }
     val rows=remember(entries,p.id) { entries.filter { it.project==p.id } }
     val scroll=rememberLazyListState()
+    var viewportTop by remember { mutableFloatStateOf(0f) }
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     fun toggle(id:Long) { selected=if(id in selected) selected-id else selected+id }
     fun leave() { if(selected.isEmpty()) back() else selected=emptySet() }
@@ -131,12 +134,13 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
                 Icon(Icons.Default.DeleteOutline,lang[if(selected.isEmpty()) "删除项目" else "删除所选记录"])
             }
         }
-        LazyColumn(Modifier.fillMaxSize(),state=scroll,contentPadding=PaddingValues(bottom=116.dp)) {
+        LazyColumn(Modifier.fillMaxSize().onGloballyPositioned { viewportTop=it.positionInRoot().y },state=scroll,contentPadding=PaddingValues(bottom=116.dp)) {
         spacedItem {
             Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
                 if(!editing) {
                     ProjectRow(p,p.fields.joinToString(" · ").ifBlank { lang["仅计次"] },edit=if(selected.isEmpty()) ({editing=true}) else null)
-                } else Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                } else Column(Modifier.fillMaxWidth().padding(vertical=20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal=20.dp)) {
                 val focus=remember { FocusRequester() }
                 LaunchedEffect(focus) { focus.requestFocus() }
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -145,10 +149,11 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
                 }
                 if(duplicate) Text(lang["已有同名项目"],color=MaterialTheme.colorScheme.error)
                 Spacer(Modifier.height(16.dp))
-                FieldsEditor(fields) { fields=it }
+                }
+                FieldsEditor(fields,scroll,viewportTop) { fields=it }
                 Button(onClick={
                     save(p.copy(name=name.trim(),emoji=emoji.trim(),fields=fields.map { it.first },specs=fields.toMap().filterValues { it.kind!=Kind.TEXT }))
-                },enabled=name.isNotBlank() && emoji.isNotBlank() && !duplicate,modifier=Modifier.fillMaxWidth()) { Text(lang["保存"]) }
+                },enabled=name.isNotBlank() && emoji.isNotBlank() && !duplicate,modifier=Modifier.fillMaxWidth().padding(horizontal=20.dp)) { Text(lang["保存"]) }
                 }
             }
         }
@@ -216,12 +221,12 @@ internal fun Detail(e:Entry,p:Project,theme:Int,db:Records,host:MainActivity,bac
             items((p.fields+e.values.keys+e.photos.keys).distinct()) { key ->
                 val photoField=p.specs[key]?.kind==Kind.PHOTO || key in e.photos
                 val editField:()->Unit={ if(photoField) host.pickImage(e.id,key) else field=key }
-                SectionCard(key,edit=editField) {
+                SectionCard(key,edit=editField,bodyClick=editField) {
                     val value=e.values[key].orEmpty()
                     val image=e.photos[key]
                     val kind=p.specs[key]?.kind
                     if(photoField) {
-                        Box(Modifier.fillMaxWidth().clickable(onClick=editField),contentAlignment=Alignment.Center) {
+                        Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
                             if(image!=null) PhotoPreview(db,image,key)
                             else Row(Modifier.padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Icon(Icons.Default.AddPhotoAlternate,null,tint=colors.primary)

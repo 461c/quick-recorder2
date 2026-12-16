@@ -32,12 +32,13 @@ private val components = listOf(RecorderTile1::class.java,RecorderTile2::class.j
 private fun Context.bindings() = getSharedPreferences("quick_tiles",Context.MODE_PRIVATE)
 private fun Context.binding(slot:Int) = bindings().getLong("slot_$slot",0L)
 internal fun Context.unbindProject(id:Long) {
+    clearWidgetProject(id)
     val editor=bindings().edit()
     for(slot in 1..3) if(binding(slot)==id) editor.remove("slot_$slot")
     editor.apply()
 }
 private fun Context.notice(message:String) = Toast.makeText(applicationContext,message,Toast.LENGTH_SHORT).show()
-private fun Context.language():UiLanguage {
+internal fun Context.language():UiLanguage {
     val tag=getSharedPreferences("settings",Context.MODE_PRIVATE).getString("language",null)
     return UiLanguage.entries.firstOrNull { it.tag==tag } ?: UiLanguage.SIMPLIFIED
 }
@@ -84,6 +85,7 @@ abstract class RecorderTile(private val slot:Int):TileService() {
             }
             if(saved==true) {
                 tileRevision.update { it+1 }
+                refreshWidgets(context)
                 context.notice(lang["已记录"])
             } else context.notice(lang["保存失败"])
         }

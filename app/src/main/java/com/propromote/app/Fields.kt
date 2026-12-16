@@ -1,5 +1,17 @@
 package com.propromote.app
 
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import kotlin.math.roundToInt
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -95,21 +107,67 @@ private fun Kind.symbol()=when(this) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FieldsEditor(fields:List<Pair<String,FieldSpec>>,change:(List<Pair<String,FieldSpec>>)->Unit) {
+internal fun FieldsEditor(fields:List<Pair<String,FieldSpec>>,scroll:LazyListState,viewportTop:Float,change:(List<Pair<String,FieldSpec>>)->Unit) {
     val lang=LocalLanguage.current
     var index by remember { mutableIntStateOf(-1) }
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) {
         Text(lang["自定义字段"],Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
         TextButton(onClick={index=fields.size}) { Icon(Icons.Default.Add,null,Modifier.size(18.dp)); Text(lang["添加"]) }
     }
-    if(fields.isEmpty()) Text(lang["仅计次"],color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
+    if(fields.isEmpty()) Text(lang["仅计次"],Modifier.padding(horizontal=20.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
+    val haptic=LocalHapticFeedback.current
+    val height=with(LocalDensity.current){56.dp.toPx()}
+    val latest by rememberUpdatedState(fields)
+    val onChange by rememberUpdatedState(change)
+    var dragged by remember { mutableStateOf<String?>(null) }
+    var shift by remember { mutableFloatStateOf(0f) }
+    var top by remember { mutableFloatStateOf(0f) }
+    fun move(delta:Float) {
+        val list=latest
+        val current=list.indexOfFirst { it.first==dragged }
+        if(current<0) return
+        shift+=delta
+        val target=(current+(shift/height).roundToInt()).coerceIn(list.indices)
+        if(target!=current) {
+            shift-=(target-current)*height
+            onChange(list.toMutableList().apply { add(target,removeAt(current)) })
+        }
+    }
+    LaunchedEffect(dragged) {
+        if(dragged==null) return@LaunchedEffect
+        while(isActive) {
+            withFrameNanos { }
+            val y=top+shift
+            val distance=when {
+                y<0 -> -height*.12f
+                y+height>scroll.layoutInfo.viewportEndOffset -> height*.12f
+                else -> 0f
+            }
+            if(distance!=0f) move(scroll.scrollBy(distance))
+        }
+    }
     fields.forEachIndexed { i,(name,spec) ->
-        Row(Modifier.fillMaxWidth().clickable { index=i }.padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            Icon(spec.kind.symbol(),null,tint=MaterialTheme.colorScheme.primary)
-            Text(name,Modifier.weight(1f))
-            Text(lang[spec.kind.label],style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Icon(Icons.Default.ChevronRight,lang["编辑"],Modifier.size(20.dp))
+        key(name) {
+            val active=dragged==name
+            val colors=MaterialTheme.colorScheme
+            Row(Modifier.fillMaxWidth().height(56.dp).zIndex(if(active) 1f else 0f)
+                .onGloballyPositioned { if(dragged==name) top=it.positionInRoot().y-viewportTop-shift }
+                .graphicsLayer { translationY=if(active) shift else 0f }
+                .background(if(active) colors.primaryContainer else colors.surfaceContainerLow)
+                .pointerInput(name,height) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart={ dragged=name; shift=0f; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                        onDragEnd={ dragged=null; shift=0f },
+                        onDragCancel={ dragged=null; shift=0f },
+                        onDrag={pointer,amount -> pointer.consume(); move(amount.y)}
+                    )
+                }.clickable { index=i }.padding(horizontal=20.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Icon(spec.kind.symbol(),null,tint=colors.primary)
+                Text(name,Modifier.weight(1f),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(lang[spec.kind.label],style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+                Icon(Icons.Default.DragHandle,lang["长按拖动排序"],Modifier.size(22.dp),tint=colors.onSurfaceVariant)
+            }
         }
     }
     Spacer(Modifier.height(14.dp))
