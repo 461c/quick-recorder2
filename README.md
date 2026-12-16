@@ -7,3 +7,5 @@
 Android 8+，JDK 17、SDK 35、Gradle 8.9。运行 gradle testDebugUnitTest assembleRelease。CI 使用缓存的测试签名，缓存失效可能导致无法覆盖安装，请勿卸载以免丢失记录。
 
 界面组件、配色和导航改编自 [拾句](https://github.com/461c/get-your-mean)，保留 Apache 2.0 许可。
+
+每次推送到 main 都会自动测试、构建并验证安装包签名，然后将 QuickRecorder.apk 和 SHA256SUMS 发布至 apk 分支。
