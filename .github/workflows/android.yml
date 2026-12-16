@@ -22,23 +22,42 @@ jobs:
           gradle-version: '8.9'
       - uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: android-test-key-v1
-      - run: gradle testDebugUnitTest assembleRelease
+          path: ~/.android/recorder.jks
+          key: android-test-key-v2
+      - name: Prepare test signing
+        run: |
+          mkdir -p "$HOME/.android"
+          key="$HOME/.android/recorder.jks"
+          if [ ! -f "$key" ]; then
+            keytool -genkeypair -keystore "$key" -storetype JKS -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Quick Recorder Test"
+          fi
+          echo "TEST_KEY_PATH=$key" >> "$GITHUB_ENV"
+      - name: Build both packages
+        run: |
+          gradle testDebugUnitTest assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/QuickRecorder.apk"
+          gradle -PparallelInstall=true assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/QuickRecorder-Parallel.apk"
       - name: Verify and publish
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/QuickRecorder.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$RUNNER_TEMP/QuickRecorder.apk"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          for file in "$RUNNER_TEMP"/QuickRecorder*.apk; do
+            "$signer" verify --print-certs "$file" | grep 'certificate SHA-256 digest'
+          done
           git config user.name github-actions
           git config user.email github-actions[bot]@users.noreply.github.com
           if git ls-remote --exit-code origin refs/heads/apk; then
             git fetch origin apk
+            first=$(git rev-list --max-parents=0 FETCH_HEAD | tail -1)
+            git show "$first:QuickRecorder.apk" > "$RUNNER_TEMP/first.apk"
+            echo "Original certificate"
+            "$signer" verify --print-certs "$RUNNER_TEMP/first.apk" | grep 'certificate SHA-256 digest'
             git switch -C apk FETCH_HEAD
           else
             git switch --orphan apk
           fi
-          cp "$RUNNER_TEMP/QuickRecorder.apk" .
-          sha256sum QuickRecorder.apk > SHA256SUMS
-          git add -f QuickRecorder.apk SHA256SUMS
+          cp "$RUNNER_TEMP"/QuickRecorder*.apk .
+          sha256sum QuickRecorder*.apk > SHA256SUMS
+          git add -f QuickRecorder*.apk SHA256SUMS
           git commit -m "Build $GITHUB_SHA"
           git push origin HEAD:apk

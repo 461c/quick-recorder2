@@ -6,7 +6,13 @@ plugins {
 android {
     namespace = "com.propromote.app"
     compileSdk = 35
-    defaultConfig { applicationId = "com.quickrecorder2.app"; minSdk = 26; targetSdk = 35; versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1; versionName = "1.0" }
+    defaultConfig { applicationId = "com.quickrecorder2.app"; minSdk = 26; targetSdk = 35; versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1; versionName = "1.1" }
+    if (providers.gradleProperty("parallelInstall").isPresent) {
+        defaultConfig.applicationId = "com.quickrecorder2.app.parallel"
+    }
+    System.getenv("TEST_KEY_PATH")?.let { path ->
+        signingConfigs.getByName("debug").storeFile = file(path)
+    }
     buildTypes {
         getByName("release") {
             signingConfig = signingConfigs.getByName("debug")
