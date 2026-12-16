@@ -6,8 +6,8 @@ import android.database.sqlite.*
 import org.json.*
 import java.time.*
 
-data class Project(val id: Long, val name: String, val fields: List<String>, val emoji: String = "📝")
-data class Entry(val id: Long, val project: Long, val time: Long, val values: Map<String,String>) {
+data class Project(val id: Long, val name: String, val fields: List<String>, val emoji: String = "📝", val specs:Map<String,FieldSpec> = emptyMap())
+data class Entry(val id: Long, val project: Long, val time: Long, val values: Map<String,String>, val photos:Map<String,String> = emptyMap()) {
     fun local() = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
 }
 
@@ -17,16 +17,22 @@ fun week(days: List<LocalDate>, today: LocalDate): List<Int> {
 }
 
 // This signing identity is a fresh installation. Legacy files enter through the JSON importer only.
-class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHelper(context,databaseName,null,1,
+class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHelper(context,databaseName,null,2,
     android.database.DatabaseErrorHandler { throw SQLiteException("Private database is corrupt") }) {
     private lateinit var vault:Vault
     override fun onCreate(db:SQLiteDatabase) {
+        createPhotos(db)
         db.execSQL("CREATE TABLE metadata(wrapped BLOB NOT NULL)")
         db.execSQL("CREATE TABLE projects(id INTEGER PRIMARY KEY AUTOINCREMENT, payload BLOB NOT NULL)")
         db.execSQL("CREATE TABLE entries(id INTEGER PRIMARY KEY AUTOINCREMENT, payload BLOB NOT NULL)")
         db.insertOrThrow("metadata",null,ContentValues().apply { put("wrapped",Vault.newWrappedKey()) })
     }
-    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int) = error("Unexpected database schema")
+    private fun createPhotos(db:SQLiteDatabase) {
+        db.execSQL("CREATE TABLE photos(token TEXT PRIMARY KEY, payload BLOB NOT NULL)")
+    }
+    override fun onUpgrade(db:SQLiteDatabase,oldVersion:Int,newVersion:Int) {
+        if(oldVersion<2) createPhotos(db)
+    }
     override fun onOpen(db:SQLiteDatabase) {
         val wrapped=db.rawQuery("SELECT wrapped FROM metadata",null).use { check(it.moveToFirst()); it.getBlob(0) }
         vault=Vault.unwrap(wrapped)
@@ -54,15 +60,15 @@ class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHel
         }
     fun projects()=read("projects") { id,data ->
         val names=data.getJSONArray("fields")
-        Project(id,data.getString("name"),List(names.length()){ names.getString(it) },data.getString("emoji"))
+        Project(id,data.getString("name"),List(names.length()){ names.getString(it) },data.getString("emoji"),decodeSpecs(data))
     }
     fun entries()=read("entries") { id,data ->
         val fields=data.getJSONObject("values")
-        Entry(id,data.getLong("project"),data.getLong("time"),fields.keys().asSequence().associateWith {fields.getString(it)})
+        Entry(id,data.getLong("project"),data.getLong("time"),fields.keys().asSequence().associateWith {fields.getString(it)},photoRefs(data))
     }.sortedWith(compareByDescending<Entry>{it.time}.thenByDescending{it.id})
 
-    private fun projectData(p:Project)=JSONObject().put("name",p.name).put("emoji",p.emoji).put("fields",JSONArray(p.fields))
-    private fun entryData(e:Entry)=JSONObject().put("project",e.project).put("time",e.time).put("values",JSONObject(e.values))
+    private fun projectData(p:Project)=JSONObject().put("name",p.name).put("emoji",p.emoji).put("fields",JSONArray(p.fields)).put("specs",encodeSpecs(p.specs))
+    private fun entryData(e:Entry)=JSONObject().put("project",e.project).put("time",e.time).put("values",JSONObject(e.values)).put("photos",JSONObject(e.photos))
     fun save(p:Project) {
         val db=writableDatabase
         db.beginTransaction()
@@ -93,24 +99,95 @@ class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHel
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
     }
+    private fun photoRefs(data:JSONObject):Map<String,String> {
+        val obj=data.optJSONObject("photos") ?: return emptyMap()
+        return obj.keys().asSequence().associateWith { obj.getString(it) }
+    }
+    fun photo(id:String):ByteArray {
+        return readableDatabase.rawQuery("SELECT payload FROM photos WHERE token=?",arrayOf(id)).use {
+            check(it.moveToFirst())
+            vault.open("photo/$id",it.getBlob(0))
+        }
+    }
+    private fun putPhoto(bytes:ByteArray):String {
+        require(bytes.size in 1..1024*1024)
+        val token=java.util.UUID.randomUUID().toString()
+        writableDatabase.insertOrThrow("photos",null,ContentValues().apply {
+            put("token",token)
+            put("payload",vault.seal("photo/$token",bytes))
+        })
+        return token
+    }
+    private fun purge(id:Long,keep:Collection<String>) {
+        writableDatabase.rawQuery("SELECT payload FROM entries WHERE id=?",arrayOf(id.toString())).use {
+            check(it.moveToFirst())
+            val old=photoRefs(JSONObject(String(vault.open("entries/$id",it.getBlob(0)),Charsets.UTF_8)))
+            for(token in old.values) if(token !in keep) writableDatabase.delete("photos","token=?",arrayOf(token))
+        }
+    }
+    fun attachImage(e:Entry,key:String,bytes:ByteArray):Entry {
+        val db=writableDatabase
+        db.beginTransaction()
+        try {
+            val changed=e.copy(photos=e.photos+(key to putPhoto(bytes)),values=e.values-key)
+            update(changed)
+            db.setTransactionSuccessful()
+            return changed
+        } finally { bytes.fill(0); db.endTransaction() }
+    }
     fun update(e:Entry) {
-        writableDatabase.update("entries",payload("entries",e.id,entryData(e)),"id=?",arrayOf(e.id.toString()))
+        val db=writableDatabase
+        db.beginTransaction()
+        try {
+            purge(e.id,e.photos.values)
+            check(db.update("entries",payload("entries",e.id,entryData(e)),"id=?",arrayOf(e.id.toString()))==1)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
     fun delete(e:Entry) {
-        writableDatabase.delete("entries","id=?",arrayOf(e.id.toString()))
+        val db=writableDatabase
+        db.beginTransaction()
+        try {
+            purge(e.id,emptyList())
+            db.delete("entries","id=?",arrayOf(e.id.toString()))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
 
-    fun exportJson(): String {
-        val ps = JSONArray()
-        for(p in projects()) ps.put(JSONObject().put("id",p.id).put("name",p.name)
-            .put("emoji",p.emoji).put("fields",JSONArray(p.fields)))
-        val es = JSONArray()
-        for(e in entries().asReversed()) es.put(JSONObject().put("project",e.project)
-            .put("time",e.time).put("values",JSONObject(e.values)))
+    fun exportJson(includeImages:Boolean=false):String {
+        val ps=JSONArray()
+        for(p in projects()) ps.put(projectData(p).put("id",p.id))
+        val es=JSONArray()
+        for(e in entries().asReversed()) {
+            val data=entryData(e)
+            if(!includeImages) data.remove("photos")
+            es.put(data)
+        }
         return JSONObject().put("format","quick-recorder2/1").put("projects",ps).put("entries",es).toString()
     }
 
-    fun restore(json: String) {
+    fun exportArchive(out:java.io.OutputStream,password:CharArray,includeImages:Boolean) {
+        val json=exportJson(includeImages)
+        val ids=if(includeImages) entries().flatMap { it.photos.values }.distinct() else emptyList()
+        Archive.write(out,json,password,ids,::photo)
+    }
+    fun importArchive(input:java.io.InputStream,password:CharArray) {
+        val db=writableDatabase
+        db.beginTransaction()
+        try {
+            val files=mutableMapOf<String,String>()
+            val json=Archive.read(input,password) { id,bytes ->
+                require(id !in files && files.size<100000)
+                validatePhoto(bytes)
+                files[id]=putPhoto(bytes)
+            }
+            restore(json,files)
+            check(files.isEmpty())
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun restore(json: String,files:MutableMap<String,String> = mutableMapOf()) {
         val root = JSONObject(json)
         require(root.getString("format")=="quick-recorder2/1")
         val ps = root.getJSONArray("projects")
@@ -125,7 +202,7 @@ class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHel
                 val obj = ps.getJSONObject(i)
                 val name = obj.getString("name")
                 val fields = obj.getJSONArray("fields")
-                val src = Project(0,name,List(fields.length()){ fields.getString(it) },obj.getString("emoji"))
+                val src = Project(0,name,List(fields.length()){ fields.getString(it) },obj.getString("emoji"),decodeSpecs(obj))
                 require(name.isNotBlank() && src.emoji.isNotBlank() && src.fields.none { it.isBlank() })
                 var candidate = name
                 var suffix = 2
@@ -144,7 +221,8 @@ class Records(context: Context, databaseName:String="private.db"): SQLiteOpenHel
                 require(data.keys().asSequence().all { it.isNotBlank() && data.get(it) is String })
                 val time=obj.getLong("time")
                 require(time in -62135596800000L..253402300799999L)
-                insert(db,"entries",JSONObject().put("project",ids.getValue(obj.getLong("project"))).put("time",time).put("values",data))
+                val photos=photoRefs(obj).mapValues { requireNotNull(files.remove(it.value)) }
+                insert(db,"entries",JSONObject().put("photos",JSONObject(photos)).put("project",ids.getValue(obj.getLong("project"))).put("time",time).put("values",data))
             }
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }

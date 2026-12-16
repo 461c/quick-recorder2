@@ -61,13 +61,14 @@ abstract class RecorderTile(private val slot:Int):TileService() {
     }
     override fun onClick() {
         super.onClick()
-        if(isLocked) { unlockAndRun { recordUnlocked() }; return }
+        if(isLocked && requiresTileUnlock()) { unlockAndRun { recordUnlocked() }; return }
         recordUnlocked()
     }
+    private fun requiresTileUnlock()=getSharedPreferences("settings",Context.MODE_PRIVATE).getBoolean("tile_lock",true)
     private fun recordUnlocked() {
         val context=applicationContext
         val guard=context.getSystemService(android.app.KeyguardManager::class.java) ?: return
-        if(!guard.isDeviceSecure || guard.isDeviceLocked || guard.isKeyguardLocked) return
+        if(requiresTileUnlock() && (!guard.isDeviceSecure || guard.isDeviceLocked || guard.isKeyguardLocked)) return
         val id=context.binding(slot)
         val lang=context.language()
         if(id==0L) return

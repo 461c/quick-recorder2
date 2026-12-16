@@ -105,7 +105,7 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
     val lang=LocalLanguage.current
     var name by remember { mutableStateOf(p.name) }
     var emoji by remember { mutableStateOf(p.emoji) }
-    var fields by remember { mutableStateOf(p.fields.joinToString("\n")) }
+    var fields by remember { mutableStateOf(p.fields.map { it to (p.specs[it] ?: FieldSpec()) }) }
     var editing by rememberSaveable { mutableStateOf(p.id==0L) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     val duplicate=projects.any { it.id!=p.id && it.name==name.trim() }
@@ -131,10 +131,9 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
                 }
                 if(duplicate) Text(lang["已有同名项目"],color=MaterialTheme.colorScheme.error)
                 Spacer(Modifier.height(16.dp))
-                OutlinedTextField(fields,{fields=it},Modifier.fillMaxWidth(),label={Text(lang["自定义字段"])},minLines=3)
-                Text(lang["每行一个字段，留空只计次。已填内容会保留。"],Modifier.padding(vertical=12.dp),style=MaterialTheme.typography.bodySmall)
+                FieldsEditor(fields) { fields=it }
                 Button(onClick={
-                    save(p.copy(name=name.trim(),emoji=emoji.trim(),fields=fields.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()))
+                    save(p.copy(name=name.trim(),emoji=emoji.trim(),fields=fields.map { it.first },specs=fields.toMap().filterValues { it.kind!=Kind.TEXT }))
                 },enabled=name.isNotBlank() && emoji.isNotBlank() && !duplicate,modifier=Modifier.fillMaxWidth()) { Text(lang["保存"]) }
                 }
             }
@@ -158,12 +157,12 @@ private fun pickTime(context:Context,theme:Int,e:Entry,save:(Entry)->Unit) {
         TimePickerDialog(context,theme,{ _,hour,minute ->
             val time=LocalDate.of(year,month+1,day).atTime(hour,minute,t.second).atZone(t.zone)
             save(e.copy(time=time.toInstant().toEpochMilli()))
-        },t.hour,t.minute,android.text.format.DateFormat.is24HourFormat(context)).apply { window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }.show()
-    },t.year,t.monthValue-1,t.dayOfMonth).apply { window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }.show()
+        },t.hour,t.minute,android.text.format.DateFormat.is24HourFormat(context)).apply { if(context.getSharedPreferences("settings",Context.MODE_PRIVATE).getBoolean("block_capture",true)) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }.show()
+    },t.year,t.monthValue-1,t.dayOfMonth).apply { if(context.getSharedPreferences("settings",Context.MODE_PRIVATE).getBoolean("block_capture",true)) window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }.show()
 }
 
 @Composable
-internal fun Detail(e:Entry,p:Project,theme:Int,back:()->Unit,save:(Entry?)->Unit) {
+internal fun Detail(e:Entry,p:Project,theme:Int,db:Records,host:MainActivity,back:()->Unit,save:(Entry?)->Unit) {
     val lang=LocalLanguage.current
     val context=LocalContext.current
     val colors=MaterialTheme.colorScheme
@@ -191,10 +190,18 @@ internal fun Detail(e:Entry,p:Project,theme:Int,back:()->Unit,save:(Entry?)->Uni
                     }
                 }
             }
-            items((p.fields+e.values.keys).distinct()) { key ->
+            items((p.fields+e.values.keys+e.photos.keys).distinct()) { key ->
                 SectionCard(key,edit={field=key}) {
                     val value=e.values[key].orEmpty()
-                    if(value.isEmpty()) Text(lang["未填写"],color=colors.onSurfaceVariant)
+                    val image=e.photos[key]
+                    val kind=p.specs[key]?.kind
+                    if(image!=null) PhotoPreview(db,image,key)
+                    else if(value.isEmpty()) Text(lang["未填写"],color=colors.onSurfaceVariant)
+                    else if(kind==Kind.STARS && (value.toIntOrNull() ?: 0) in 1..5) {
+                        Row { repeat(5) { i ->
+                            Icon(if(i<value.toInt()) Icons.Default.Star else Icons.Default.StarOutline,null,tint=colors.primary)
+                        } }
+                    } else if(kind==Kind.NUMBER) Text(value,style=MaterialTheme.typography.headlineMedium,color=colors.primary)
                     else SelectionContainer { Text(value,lineHeight=28.sp) }
                     val uri=android.net.Uri.parse(value.trim())
                     if(uri.scheme in listOf("http","https") && !uri.host.isNullOrBlank()) {
@@ -208,15 +215,12 @@ internal fun Detail(e:Entry,p:Project,theme:Int,back:()->Unit,save:(Entry?)->Uni
         }
     }
     field?.let { key ->
-        var draft by remember(key) { mutableStateOf(e.values[key].orEmpty()) }
-        AlertDialog(onDismissRequest={field=null},title={Text(key)},text={
-            val focus=remember { FocusRequester() }
-            LaunchedEffect(focus) { focus.requestFocus() }
-            OutlinedTextField(draft,{draft=it},Modifier.fillMaxWidth().focusRequester(focus),minLines=3,maxLines=8)
-        },confirmButton={Button(onClick={
-            save(e.copy(values=if(draft.isBlank()) e.values-key else e.values+(key to draft)))
+        val spec=p.specs[key] ?: FieldSpec(if(key in e.photos) Kind.PHOTO else Kind.TEXT)
+        ValueEditor(key,spec,e.values[key].orEmpty(),key in e.photos,
+            pick={field=null; host.pickImage(e.id,key)},close={field=null}) { draft ->
+            save(e.copy(values=if(draft.isBlank()) e.values-key else e.values+(key to draft),photos=e.photos-key))
             field=null
-        }) {Text(lang["保存"])}},dismissButton={TextButton(onClick={field=null}){Text(lang["取消"])}})
+        }
     }
     if(deleting) AlertDialog(onDismissRequest={deleting=false},title={Text(lang["删除这条记录？"])},
         text={Text(p.name+" · "+date)},confirmButton={TextButton(onClick={save(null)}) {Text(lang["删除"],color=colors.error)}},

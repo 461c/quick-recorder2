@@ -6,6 +6,44 @@ import org.junit.Assert.*
 import java.io.ByteArrayOutputStream
 
 class StorageTest {
+    @Test fun encryptedPhotosAreOptionalAndRestorable() {
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val file="test-"+java.util.UUID.randomUUID()+".db"
+        val specs=mapOf("picture" to FieldSpec(Kind.PHOTO),"tags" to FieldSpec(Kind.MULTI,listOf("A","B")),"value" to FieldSpec(Kind.NUMBER))
+        val bytes=ByteArrayOutputStream().also {
+            android.graphics.Bitmap.createBitmap(32,32,android.graphics.Bitmap.Config.ARGB_8888)
+                .compress(android.graphics.Bitmap.CompressFormat.JPEG,85,it)
+        }.toByteArray()
+        val pass="Test-Only-Long-Pass-321".toCharArray()
+        val with=ByteArrayOutputStream()
+        val without=ByteArrayOutputStream()
+        Records(context,file).use { db ->
+            db.save(Project(0,"sample",specs.keys.toList(),specs=specs))
+            val row=db.record(db.projects().single().id,1712345678901).copy(values=mapOf("tags" to "A\nB","value" to "12.5"))
+            db.attachImage(row,"picture",bytes.clone())
+            db.exportArchive(with,pass,true)
+            db.exportArchive(without,pass,false)
+            assertEquals(1,db.entries().single().photos.size)
+            assertFalse(String(without.toByteArray()).contains("images/"))
+            assertFalse(Archive.read(without.toByteArray().inputStream(),pass).contains("\"photos\""))
+        }
+        Records(context,file).use { db ->
+            db.importArchive(without.toByteArray().inputStream(),pass)
+            assertTrue(db.entries().first().photos.isEmpty())
+            db.importArchive(with.toByteArray().inputStream(),pass)
+            assertEquals(specs,db.projects().single().specs)
+            val e=db.entries().first()
+            assertEquals("A\nB",e.values["tags"])
+            assertEquals("12.5",e.values["value"])
+            val token=e.photos.getValue("picture")
+            assertArrayEquals(bytes,db.photo(token))
+            db.delete(e)
+            assertThrows(Exception::class.java) { db.photo(token) }
+            assertArrayEquals(bytes,db.photo(db.entries().last().photos.getValue("picture")))
+        }
+        context.deleteDatabase(file)
+    }
+
     @Test fun legacyToEncryptedToZip() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val testDB="test-"+java.util.UUID.randomUUID()+".db"

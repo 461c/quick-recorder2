@@ -39,13 +39,35 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
 private enum class Page(val depth:Int) {
-    ROOT(0), DAY(1), PROJECT(1), BACKUP(1), TILES(1), ENTRY(2)
+    ROOT(0), DAY(1), PROJECT(1), PRIVACY(1), BACKUP(1), TILES(1), ENTRY(2)
 }
 
 internal enum class Transfer { EXPORT, IMPORT, LEGACY }
 internal data class PickedFile(val uri:android.net.Uri,val mode:Transfer)
 
 class MainActivity : ComponentActivity() {
+    private val settings by lazy { getSharedPreferences("settings",MODE_PRIVATE) }
+    private fun lockEnabled()=settings.getBoolean("app_lock",true)
+    internal fun applyPrivacy() {
+        val flag=android.view.WindowManager.LayoutParams.FLAG_SECURE
+        if(settings.getBoolean("block_capture",true)) window.addFlags(flag) else window.clearFlags(flag)
+        val hide=settings.getBoolean("hide_preview",true)
+        if(Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(!hide)
+        else getSystemService(android.app.ActivityManager::class.java)?.appTasks?.firstOrNull()?.setExcludeFromRecents(hide)
+    }
+    internal var imageResult by mutableStateOf<PickedImage?>(null)
+    private var imageTarget:Pair<Long,String>?=null
+    private val photoPicker=registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        val dest=imageTarget
+        imageTarget=null
+        if(dest!=null) imageResult=PickedImage(dest.first,dest.second,uri?.takeIf { it.scheme=="content" })
+        choosing=false
+    }
+    internal fun pickImage(id:Long,key:String) {
+        imageTarget=id to key
+        choosing=true
+        photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
     private var unlocked by mutableStateOf(false)
     private var prompting by mutableStateOf(false)
     private var choosing by mutableStateOf(false)
@@ -78,9 +100,9 @@ class MainActivity : ComponentActivity() {
     internal fun lock() { unlocked=false }
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        applyPrivacy()
+        unlocked=!lockEnabled()
         window.setHideOverlayWindows(true)
-        if(Build.VERSION.SDK_INT>=33) setRecentsScreenshotEnabled(false)
         window.decorView.importantForAutofill=android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         window.decorView.importantForContentCapture=android.view.View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
         enableEdgeToEdge()
@@ -130,10 +152,10 @@ class MainActivity : ComponentActivity() {
             })
     }
     override fun onResume() { super.onResume(); foreground=true }
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); foreground=false; unlocked=false }
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); foreground=false; if(lockEnabled()) unlocked=false }
     override fun onStop() {
         foreground=false
-        unlocked=false
+        if(lockEnabled()) unlocked=false
         super.onStop()
     }
     override fun onDestroy() {
@@ -150,6 +172,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
     var themeColor by remember { mutableStateOf(prefs.getString("theme_color","系统") ?: "系统") }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode","跟随系统") ?: "跟随系统") }
     var lang by remember { mutableStateOf(UiLanguage.entries.firstOrNull { it.tag==prefs.getString("language","") } ?: UiLanguage.SIMPLIFIED) }
+    var privacy by rememberSaveable { mutableStateOf(false) }
     var tiles by rememberSaveable { mutableStateOf(false) }
     var backup by remember { mutableStateOf(picked!=null) }
     var busy by remember { mutableStateOf(false) }
@@ -185,6 +208,24 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
             unavailable=true
         } finally { db.close() }
     }
+    LaunchedEffect(host.imageResult,ready) {
+        val image=host.imageResult ?: return@LaunchedEffect
+        if(!ready) return@LaunchedEffect
+        host.imageResult=null
+        if(entries.none { it.id==image.id }) return@LaunchedEffect
+        entryId=image.id
+        val uri=image.uri ?: return@LaunchedEffect
+        busy=true
+        queue.trySend {
+            try {
+                val old=entries.first { it.id==image.id }
+                val changed=withContext(Dispatchers.IO) {
+                    db.attachImage(old,image.key,readPhoto(context,uri))
+                }
+                entries=entries.map { if(it.id==image.id) changed else it }
+            } finally { busy=false }
+        }
+    }
     LaunchedEffect(db,queue) {
         tileRevision.collect {
             if(it>0) queue.trySend { entries=withContext(Dispatchers.IO) { db.entries() } }
@@ -198,12 +239,13 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
     }
 
     var navigationEpoch by remember { mutableIntStateOf(0) }
-    val subPage = day!=null || entry!=null || project!=null || backup || tiles
+    val subPage = day!=null || entry!=null || project!=null || backup || tiles || privacy
     fun back() {
         when {
             entryId!=0L -> entryId=0L
             day!=null -> day=null
             project!=null -> project=null
+            privacy -> privacy=false
             tiles -> tiles=false
             backup -> if(!busy) { clearFile(); backup=false }
             else -> { navigationEpoch++; tab=0 }
@@ -218,6 +260,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
         clearFile()
         backup=false
         tiles=false
+        privacy=false
         navigationEpoch++
         tab=index
     }
@@ -267,6 +310,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     entry!=null -> Page.ENTRY
                     day!=null -> Page.DAY
                     project!=null -> Page.PROJECT
+                    privacy -> Page.PRIVACY
                     tiles -> Page.TILES
                     backup -> Page.BACKUP
                     else -> Page.ROOT
@@ -295,7 +339,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     page==Page.ENTRY -> {
                         val initial = remember { entry }
                         val current = entry ?: initial ?: return@AnimatedContent
-                        Detail(current,projects.first { it.id==current.project },pickerTheme(themeColor,dark),::back) { changed ->
+                        Detail(current,projects.first { it.id==current.project },pickerTheme(themeColor,dark),db,host,::back) { changed ->
                             if(changed==null) entryId=0L
                             queue.trySend {
                                 withContext(Dispatchers.IO) { if(changed==null) db.delete(current) else db.update(changed) }
@@ -333,8 +377,9 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     }
                         }
                     }
+                    page==Page.PRIVACY -> PrivacyScreen(host,::back)
                     page==Page.TILES -> TileSettings(projects,::back)
-                    page==Page.BACKUP -> BackupScreen(::back,busy,host::choose,picked,clearFile) { file, password ->
+                    page==Page.BACKUP -> BackupScreen(::back,busy,host::choose,picked,clearFile) { file, password, includeImages ->
                         val importing=file.mode!=Transfer.EXPORT
                         clearFile()
                         busy=true
@@ -343,13 +388,11 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                                 withContext(Dispatchers.IO) {
                                     val resolver=context.contentResolver
                                     if(importing) {
-                                        val text=requireNotNull(resolver.openInputStream(file.uri)).use {
-                                            if(file.mode==Transfer.LEGACY) Archive.readLimited(it) else Archive.read(it,password)
+                                        requireNotNull(resolver.openInputStream(file.uri)).use {
+                                            if(file.mode==Transfer.LEGACY) db.restore(Archive.readLimited(it)) else db.importArchive(it,password)
                                         }
-                                        db.restore(text)
                                     } else {
-                                        val json=db.exportJson()
-                                        requireNotNull(resolver.openOutputStream(file.uri,"wt")).use { Archive.write(it,json,password) }
+                                        requireNotNull(resolver.openOutputStream(file.uri,"wt")).use { db.exportArchive(it,password,includeImages) }
                                     }
                                 }
                                 if(importing) {
@@ -364,7 +407,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                             } finally { password.fill(0.toChar()); busy=false }
                         }
                     }
-                    tab==2 -> SettingsScreen({backup=true},{tiles=true},settingsScroll,themeColor,themeMode,
+                    tab==2 -> SettingsScreen({backup=true},{tiles=true},{privacy=true},settingsScroll,themeColor,themeMode,
                         { themeColor=it; prefs.edit().putString("theme_color",it).apply() },
                         { themeMode=it; prefs.edit().putString("theme_mode",it).apply() },
                         { lang=it; prefs.edit().putString("language",it.tag).apply() })

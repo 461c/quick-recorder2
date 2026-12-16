@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,scroll: ScrollState,themeColor: String,
+internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,openPrivacy: () -> Unit,scroll: ScrollState,themeColor: String,
                             themeMode: String,colorChange: (String) -> Unit,modeChange: (String) -> Unit,
                             languageChange: (UiLanguage) -> Unit) {
     val lang = LocalLanguage.current
@@ -69,6 +69,16 @@ internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,scroll:
                 }
             }
         }
+        Surface(onClick = openPrivacy,
+            shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    SettingsHeading(Icons.Default.Lock, lang["隐私安全"], lang["访问与显示保护"])
+                }
+                Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Surface(onClick = openTiles,
             shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth()) {
@@ -89,12 +99,6 @@ internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,scroll:
                 Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        SettingsBlock {
-            SettingsHeading(Icons.Default.Lock,lang["隐私与安全"],lang["离开自动锁定 · 本机加密 · 禁止截屏"])
-            FilledTonalButton(onClick={ (context as? MainActivity)?.lock() },modifier=Modifier.fillMaxWidth()) {
-                Text(lang["立即锁定"])
-            }
-        }
         TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/461c/quick-recorder2"))) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Icon(Icons.AutoMirrored.Filled.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text(lang["项目仓库"]) }
         Text("${lang["瞬记"]} · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(90.dp))
@@ -111,7 +115,7 @@ private fun SettingsBlock(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 internal fun BackupScreen(back:()->Unit,busy:Boolean,choose:(Transfer)->Unit,file:PickedFile?,
-                          cancel:()->Unit,backup:(PickedFile,CharArray)->Unit) {
+                          cancel:()->Unit,backup:(PickedFile,CharArray,Boolean)->Unit) {
     val lang=LocalLanguage.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement=Arrangement.spacedBy(18.dp)) {
@@ -130,6 +134,7 @@ internal fun BackupScreen(back:()->Unit,busy:Boolean,choose:(Transfer)->Unit,fil
             }
         } else {
             val exporting=file.mode==Transfer.EXPORT
+            var includeImages by remember(file) { mutableStateOf(true) }
             var password by remember(file) { mutableStateOf("") }
             var confirm by remember(file) { mutableStateOf("") }
             val legacy=file.mode==Transfer.LEGACY
@@ -140,13 +145,16 @@ internal fun BackupScreen(back:()->Unit,busy:Boolean,choose:(Transfer)->Unit,fil
                 else {
                     if(exporting) Text(lang["至少 12 个字符，建议使用随机长密码。忘记密码将无法恢复。"],style=MaterialTheme.typography.bodySmall)
                     PasswordBox(password,lang["备份密码"]) { password=it }
-                    if(exporting) PasswordBox(confirm,lang["再次输入密码"]) { confirm=it }
+                    if(exporting) {
+                        PasswordBox(confirm,lang["再次输入密码"]) { confirm=it }
+                        OptionRow(lang["包含图片"],includeImages) { includeImages=it }
+                    }
                 }
                 Button(enabled=valid,onClick={
                     val key=password.toCharArray()
                     password=""
                     confirm=""
-                    backup(file,key)
+                    backup(file,key,includeImages)
                 },modifier=Modifier.fillMaxWidth()) { Text(lang[if(exporting) "导出" else "导入"]) }
                 TextButton(onClick=cancel,modifier=Modifier.fillMaxWidth()) { Text(lang["取消"]) }
             }
@@ -160,4 +168,37 @@ private fun PasswordBox(value:String,label:String,change:(String)->Unit) {
     OutlinedTextField(value,change,Modifier.fillMaxWidth(),singleLine=true,label={Text(label)},
         keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false),
         visualTransformation=PasswordVisualTransformation())
+}
+
+@Composable
+private fun OptionRow(label:String,checked:Boolean,change:(Boolean)->Unit) {
+    Row(Modifier.fillMaxWidth().clickable { change(!checked) }.padding(vertical=6.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyLarge)
+        Switch(checked,change)
+    }
+}
+
+@Composable
+internal fun PrivacyScreen(host:MainActivity,back:()->Unit) {
+    val lang=LocalLanguage.current
+    val settings=remember { host.getSharedPreferences("settings",android.content.Context.MODE_PRIVATE) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),verticalArrangement=Arrangement.spacedBy(18.dp)) {
+        Header(lang["隐私安全"],back)
+        SettingsBlock {
+            listOf("app_lock" to "应用锁","block_capture" to "禁止截屏和录屏",
+                "tile_lock" to "锁屏快捷记录需解锁","hide_preview" to "隐藏后台预览").forEachIndexed { i,(key,label) ->
+                var checked by remember(key) { mutableStateOf(settings.getBoolean(key,true)) }
+                if(i>0) HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
+                OptionRow(lang[label],checked) {
+                    checked=it
+                    settings.edit().putBoolean(key,it).apply()
+                    host.applyPrivacy()
+                }
+            }
+        }
+        Text(lang["禁止截屏时，系统也可能隐藏后台预览。"],style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        FilledTonalButton(onClick={host.lock()},modifier=Modifier.fillMaxWidth()) { Text(lang["立即锁定"]) }
+        Spacer(Modifier.height(100.dp))
+    }
 }
