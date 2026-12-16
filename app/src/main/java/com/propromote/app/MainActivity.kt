@@ -98,6 +98,7 @@ private fun Recorder() {
         }
     }
 
+    var navigationEpoch by remember { mutableIntStateOf(0) }
     val subPage = entry!=null || project!=null || backup || tiles
     fun back() {
         when {
@@ -105,7 +106,7 @@ private fun Recorder() {
             project!=null -> project=null
             tiles -> tiles=false
             backup -> if(!busy) backup=false
-            else -> tab=0
+            else -> { navigationEpoch++; tab=0 }
         }
     }
     fun navigate(index:Int) {
@@ -115,6 +116,7 @@ private fun Recorder() {
         project=null
         backup=false
         tiles=false
+        navigationEpoch++
         tab=index
     }
     val ime=WindowInsets.ime
@@ -154,7 +156,9 @@ private fun Recorder() {
             Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
 
                 val colors = MaterialTheme.colorScheme
-                val lists = listOf(rememberLazyListState(),rememberLazyListState(),rememberLazyListState())
+                // A tab switch starts a fresh navigation stack, even from a child page.
+                key(navigationEpoch) {
+                val listState = rememberLazyListState()
 
                 val settingsScroll = rememberScrollState()
                 val pageState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
@@ -238,9 +242,10 @@ private fun Recorder() {
                         { themeColor=it; prefs.edit().putString("theme_color",it).apply() },
                         { themeMode=it; prefs.edit().putString("theme_mode",it).apply() },
                         { lang=it; prefs.edit().putString("language",it.tag).apply() })
-                    else -> LazyColumn(Modifier.fillMaxSize(),state=lists[tab],
+                    else -> pageState.SaveableStateProvider("root") {
+                    LazyColumn(Modifier.fillMaxSize(),state=listState,
                         contentPadding=PaddingValues(18.dp,PageHeadingTop,18.dp,116.dp),
-                        verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                        verticalArrangement=Arrangement.spacedBy(if(tab==0) 16.dp else 0.dp)) {
                     item { PageHeading(lang[if(tab==0) "瞬记" else "统计"]) }
                     if(tab==0) {
                             item {
@@ -285,14 +290,14 @@ private fun Recorder() {
                                 }
                             }
                     } else {
-                            item {
+                            spacedItem {
                                 LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                     items(listOf(blank.copy(name=lang["全部"]))+projects) { p ->
                                         FilterChip(filter==p.id,{ filter=p.id },{ Text(p.name) })
                                     }
                                 }
                             }
-                            item {
+                            spacedItem {
                                 SectionCard(lang["近 7 天"]+"  ·  "+lang["共 %d 次"].format(trend.sum())) {
                                     Row(verticalAlignment=Alignment.Bottom) {
                                         trend.forEachIndexed { i,n ->
@@ -308,16 +313,13 @@ private fun Recorder() {
                                 }
                             }
 
-                            item(key="months-$filter") { PeriodChart(days,today,false) }
-                            if(annual) item(key="years-$filter") { PeriodChart(days,today,true) }
-                            if(selected.isEmpty()) item { Text(lang["这里还没有记录"],Modifier.padding(8.dp)) }
-                            items(selected,key={ "entry"+it.id }) { e ->
-                                Surface(shape=RoundedCornerShape(24.dp),color=colors.surfaceContainerLow) {
-                                    EntryRow(e,projects) { open(e) }
-                                }
-                            }
+                            spacedItem(key="months-$filter") { PeriodChart(days,today,false) }
+                            if(annual) spacedItem(key="years-$filter") { PeriodChart(days,today,true) }
+                            recordSection(selected,projects,::open)
                     }
                     }
+                    }
+                }
                 }
                 }
                 if(!typing) Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).shadow(30.dp, CircleShape, ambientColor = Color.Black.copy(alpha = if (dark) .48f else .22f), spotColor = Color.Black.copy(alpha = if (dark) .48f else .22f))) {

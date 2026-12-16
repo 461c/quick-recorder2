@@ -74,7 +74,7 @@ internal fun SettingsScreen(openBackup: () -> Unit,openTiles: () -> Unit,scroll:
             modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    SettingsHeading(Icons.Default.TouchApp, lang["控制中心"], lang["为三个快捷开关选择项目"])
+                    SettingsHeading(Icons.Default.TouchApp, lang["控制中心"], lang["为快捷开关选择项目"])
                 }
                 Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }

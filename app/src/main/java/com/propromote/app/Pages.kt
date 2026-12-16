@@ -47,18 +47,46 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import java.util.Locale
 
+internal fun LazyListScope.spacedItem(key:String?=null,content:@Composable ()->Unit) {
+    item(key=key) { Box(Modifier.fillMaxWidth().padding(top=16.dp)) { content() } }
+}
+
+// Use a single visual card while composing only the rows in view.
+internal fun LazyListScope.recordSection(rows:List<Entry>,projects:List<Project>,open:(Entry)->Unit) {
+    spacedItem(key="records-title") {
+        Surface(shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),color=LocalCardHeaderColor.current) {
+            Text(LocalLanguage.current["所有记录"],Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=16.dp),
+                style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+    }
+    val bottom=RoundedCornerShape(bottomStart=28.dp,bottomEnd=28.dp)
+    if(rows.isEmpty()) item {
+        Surface(shape=bottom,color=MaterialTheme.colorScheme.surfaceContainerLow) {
+            Text(LocalLanguage.current["这里还没有记录"],Modifier.fillMaxWidth().padding(22.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    itemsIndexed(rows,key={_,e -> "record-"+e.id }) { index,e ->
+        val project=projects.first { it.id==e.project }
+        Surface(onClick={open(e)},shape=if(index==rows.lastIndex) bottom else androidx.compose.ui.graphics.RectangleShape,
+            color=MaterialTheme.colorScheme.surfaceContainerLow) {
+            ProjectRow(project,e.local().format(DateTimeFormatter.ofPattern("yyyy-MM-dd  HH:mm:ss")),true)
+        }
+    }
+}
+
 @Composable
-internal fun EntryRow(e: Entry, projects: List<Project>, open: () -> Unit) {
-    val p=projects.first { it.id==e.project }
+private fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false) {
     val colors=MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clickable(onClick=open).padding(horizontal=20.dp,vertical=16.dp),
+    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=16.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-        Text(p.emoji,style=MaterialTheme.typography.headlineSmall,modifier=Modifier.widthIn(max=52.dp),maxLines=1)
+        Box(Modifier.width(36.dp),contentAlignment=Alignment.Center) {
+            Text(p.emoji,style=MaterialTheme.typography.headlineSmall,maxLines=1)
+        }
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
             Text(p.name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
-            Text(e.local().format(DateTimeFormatter.ofPattern("yyyy-MM-dd  HH:mm:ss")),style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
+            Text(subtitle,style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
         }
-        Icon(Icons.Default.ChevronRight,null,tint=colors.onSurfaceVariant)
+        if(arrow) Icon(Icons.Default.ChevronRight,null,tint=colors.onSurfaceVariant)
     }
 }
 
@@ -79,14 +107,14 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
     var fields by rememberSaveable { mutableStateOf(p.fields.joinToString("\n")) }
     var editing by rememberSaveable { mutableStateOf(p.id==0L) }
     val duplicate=projects.any { it.id!=p.id && it.name==name.trim() }
-    val rows=remember(entries,p.id) { entries.asSequence().filter { it.project==p.id }.take(4).toList() }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp,22.dp,20.dp,116.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+    val rows=remember(entries,p.id) { entries.filter { it.project==p.id } }
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp,22.dp,20.dp,116.dp)) {
         item { Header(if(p.id==0L) lang["新项目"] else p.name,back) }
-        item {
+        spacedItem {
             val editAction: (() -> Unit)? = if(editing) null else ({ editing=true })
-            SectionCard(lang["项目设置"],edit=editAction) {
+            SectionCard(lang["项目设置"],flush=!editing,edit=editAction) {
                 if(!editing) {
-                    SettingsHeading(Icons.Default.Tune,p.name,p.fields.joinToString(" · ").ifBlank { lang["仅计次"] })
+                    ProjectRow(p,p.fields.joinToString(" · ").ifBlank { lang["仅计次"] })
                 } else {
                 val focus=remember { FocusRequester() }
                 LaunchedEffect(focus) { focus.requestFocus() }
@@ -104,12 +132,7 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
                 }
             }
         }
-        if(p.id!=0L) item {
-            SectionCard(lang["最近记录"],flush=true) {
-                if(rows.isEmpty()) Text(lang["这里还没有记录"],Modifier.padding(22.dp),color=MaterialTheme.colorScheme.onSurfaceVariant)
-                rows.forEach { e -> EntryRow(e,projects) { open(e) } }
-            }
-        }
+        if(p.id!=0L) recordSection(rows,projects,open)
     }
 }
 
