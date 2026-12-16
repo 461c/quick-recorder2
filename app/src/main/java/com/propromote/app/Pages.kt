@@ -173,7 +173,7 @@ internal fun Detail(e:Entry,p:Project,theme:Int,back:()->Unit,save:(Entry?)->Uni
     val locale=Locale.forLanguageTag(lang.tag)
     val date=t.format(DateTimeFormatter.ofPattern(if(lang==UiLanguage.ENGLISH) "EEE, MMM d, yyyy" else "yyyy 年 M 月 d 日  EEEE",locale))
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
-        Header(lang["记录"],back) {
+        Header(p.name,back) {
             IconButton(onClick={deleting=true}) { Icon(Icons.Default.DeleteOutline,lang["删除"]) }
         }
         LazyColumn(verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(top=14.dp,bottom=116.dp)) {
