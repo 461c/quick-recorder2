@@ -31,6 +31,11 @@ private val tileScope = CoroutineScope(SupervisorJob()+Dispatchers.Main.immediat
 private val components = listOf(RecorderTile1::class.java,RecorderTile2::class.java,RecorderTile3::class.java)
 private fun Context.bindings() = getSharedPreferences("quick_tiles",Context.MODE_PRIVATE)
 private fun Context.binding(slot:Int) = bindings().getLong("slot_$slot",0L)
+internal fun Context.unbindProject(id:Long) {
+    val editor=bindings().edit()
+    for(slot in 1..3) if(binding(slot)==id) editor.remove("slot_$slot")
+    editor.apply()
+}
 private fun Context.notice(message:String) = Toast.makeText(applicationContext,message,Toast.LENGTH_SHORT).show()
 private fun Context.language():UiLanguage {
     val tag=getSharedPreferences("settings",Context.MODE_PRIVATE).getString("language",null)

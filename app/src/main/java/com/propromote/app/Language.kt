@@ -18,6 +18,10 @@ internal enum class UiLanguage(val tag: String, val label: String) {
 }
 
 private val translations = mapOf(
+    "项目" to Pair("專案","Project"),
+    "最近记录" to Pair("最近紀錄","Recent entries"),
+    "删除项目" to Pair("刪除專案","Delete project"),
+    "同时删除 %d 条记录并解除快捷开关绑定。此操作无法撤销。" to Pair("同時刪除 %d 筆紀錄並解除快捷開關綁定。此操作無法復原。","This also deletes %d entries and unlinks Quick Settings tiles. This cannot be undone."),
     "仅计次" to Pair("僅計次","Count only"),
     "控制中心" to Pair("控制中心","Quick Settings"),
     "为快捷开关选择项目" to Pair("為快捷開關選擇專案","Assign projects to recording tiles"),

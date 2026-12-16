@@ -52,10 +52,10 @@ internal fun LazyListScope.spacedItem(key:String?=null,content:@Composable ()->U
 }
 
 // Use a single visual card while composing only the rows in view.
-internal fun LazyListScope.recordSection(rows:List<Entry>,projects:List<Project>,open:(Entry)->Unit) {
+internal fun LazyListScope.recordSection(rows:List<Entry>,projects:List<Project>,open:(Entry)->Unit,title:String="所有记录") {
     spacedItem(key="records-title") {
         Surface(shape=RoundedCornerShape(topStart=28.dp,topEnd=28.dp),color=LocalCardHeaderColor.current) {
-            Text(LocalLanguage.current["所有记录"],Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=16.dp),
+            Text(LocalLanguage.current[title],Modifier.fillMaxWidth().padding(horizontal=22.dp,vertical=16.dp),
                 style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.onPrimaryContainer)
         }
     }
@@ -75,7 +75,7 @@ internal fun LazyListScope.recordSection(rows:List<Entry>,projects:List<Project>
 }
 
 @Composable
-private fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false) {
+private fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false,edit:(()->Unit)?=null) {
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=16.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
@@ -86,6 +86,7 @@ private fun ProjectRow(p:Project,subtitle:String,arrow:Boolean=false) {
             Text(p.name,style=MaterialTheme.typography.titleMedium,maxLines=1,overflow=TextOverflow.Ellipsis)
             Text(subtitle,style=MaterialTheme.typography.bodySmall,color=colors.onSurfaceVariant)
         }
+        if(edit!=null) IconButton(onClick=edit) { Icon(Icons.Default.Edit,LocalLanguage.current["编辑"],tint=colors.primary) }
         if(arrow) Icon(Icons.Default.ChevronRight,null,tint=colors.onSurfaceVariant)
     }
 }
@@ -100,22 +101,28 @@ internal fun Header(title:String,back:()->Unit,actions:@Composable RowScope.()->
 }
 
 @Composable
-internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,back:()->Unit,open:(Entry)->Unit,save:(Project)->Unit) {
+internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,back:()->Unit,open:(Entry)->Unit,remove:()->Unit,save:(Project)->Unit) {
     val lang=LocalLanguage.current
     var name by rememberSaveable { mutableStateOf(p.name) }
     var emoji by rememberSaveable { mutableStateOf(p.emoji) }
     var fields by rememberSaveable { mutableStateOf(p.fields.joinToString("\n")) }
     var editing by rememberSaveable { mutableStateOf(p.id==0L) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     val duplicate=projects.any { it.id!=p.id && it.name==name.trim() }
     val rows=remember(entries,p.id) { entries.filter { it.project==p.id } }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(20.dp,22.dp,20.dp,116.dp)) {
-        item { Header(if(p.id==0L) lang["新项目"] else p.name,back) }
+        item {
+            Header(lang["项目"],back) {
+                if(p.id!=0L) IconButton(onClick={deleting=true}) {
+                    Icon(Icons.Default.DeleteOutline,lang["删除项目"])
+                }
+            }
+        }
         spacedItem {
-            val editAction: (() -> Unit)? = if(editing) null else ({ editing=true })
-            SectionCard(lang["项目设置"],flush=!editing,edit=editAction) {
+            Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow) {
                 if(!editing) {
-                    ProjectRow(p,p.fields.joinToString(" · ").ifBlank { lang["仅计次"] })
-                } else {
+                    ProjectRow(p,p.fields.joinToString(" · ").ifBlank { lang["仅计次"] },edit={editing=true})
+                } else Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 val focus=remember { FocusRequester() }
                 LaunchedEffect(focus) { focus.requestFocus() }
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -134,6 +141,15 @@ internal fun ProjectPage(p:Project,projects:List<Project>,entries:List<Entry>,ba
         }
         if(p.id!=0L) recordSection(rows,projects,open)
     }
+    if(deleting) AlertDialog(
+        onDismissRequest={deleting=false},
+        title={Text(lang["删除项目"]+" · "+p.name)},
+        text={Text(lang["同时删除 %d 条记录并解除快捷开关绑定。此操作无法撤销。"].format(rows.size))},
+        confirmButton={TextButton(onClick={deleting=false; remove()}) {
+            Text(lang["删除"],color=MaterialTheme.colorScheme.error)
+        }},
+        dismissButton={TextButton(onClick={deleting=false}) { Text(lang["取消"]) }}
+    )
 }
 
 private fun pickTime(context:Context,theme:Int,e:Entry,save:(Entry)->Unit) {
@@ -157,7 +173,7 @@ internal fun Detail(e:Entry,p:Project,theme:Int,back:()->Unit,save:(Entry?)->Uni
     val locale=Locale.forLanguageTag(lang.tag)
     val date=t.format(DateTimeFormatter.ofPattern(if(lang==UiLanguage.ENGLISH) "EEE, MMM d, yyyy" else "yyyy 年 M 月 d 日  EEEE",locale))
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp).padding(top=20.dp)) {
-        Header(p.name,back) {
+        Header(lang["记录"],back) {
             IconButton(onClick={deleting=true}) { Icon(Icons.Default.DeleteOutline,lang["删除"]) }
         }
         LazyColumn(verticalArrangement=Arrangement.spacedBy(18.dp),contentPadding=PaddingValues(top=14.dp,bottom=116.dp)) {

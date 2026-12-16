@@ -204,7 +204,19 @@ private fun Recorder() {
                     page==Page.PROJECT -> {
                         val initial = remember { project } ?: return@AnimatedContent
                         pageState.SaveableStateProvider("project-"+initial.id) {
-                        ProjectPage(initial,projects,entries,::back,::open) { changed ->
+                        ProjectPage(initial,projects,entries,::back,::open,remove={
+                            project=null
+                            snackbar.currentSnackbarData?.dismiss()
+                            queue.trySend {
+                                withContext(Dispatchers.IO) {
+                                    db.deleteProject(initial.id)
+                                    context.unbindProject(initial.id)
+                                }
+                                entries=entries.filterNot { it.project==initial.id }
+                                projects=projects.filterNot { it.id==initial.id }
+                                if(filter==initial.id) filter=0L
+                            }
+                        }) { changed ->
                         project=null
                         queue.trySend {
                             projects=withContext(Dispatchers.IO) { db.save(changed); db.projects() }
@@ -315,7 +327,7 @@ private fun Recorder() {
 
                             spacedItem(key="months-$filter") { PeriodChart(days,today,false) }
                             if(annual) spacedItem(key="years-$filter") { PeriodChart(days,today,true) }
-                            recordSection(selected,projects,::open)
+                            recordSection(selected.take(4),projects,::open,"最近记录")
                     }
                     }
                     }

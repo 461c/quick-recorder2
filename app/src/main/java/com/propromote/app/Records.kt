@@ -55,12 +55,30 @@ class Records(context: Context): SQLiteOpenHelper(context,"records.db",null,2) {
         else writableDatabase.update("projects",fields,"id=?",arrayOf(p.id.toString()))
     }
     fun record(project: Long, now: Long): Entry {
-        val id = writableDatabase.insertOrThrow("entries",null,ContentValues().apply {
-            put("project",project)
-            put("time",now)
-            put("details","{}")
-        })
-        return Entry(id,project,now,emptyMap())
+        // A tile tap and a project deletion can arrive from separate connections.
+        val db=writableDatabase
+        db.beginTransaction()
+        try {
+            val exists=db.rawQuery("SELECT 1 FROM projects WHERE id=?",arrayOf(project.toString())).use { it.moveToFirst() }
+            if(!exists) throw SQLiteException("Project no longer exists")
+            val id=db.insertOrThrow("entries",null,ContentValues().apply {
+                put("project",project)
+                put("time",now)
+                put("details","{}")
+            })
+            db.setTransactionSuccessful()
+            return Entry(id,project,now,emptyMap())
+        } finally { db.endTransaction() }
+    }
+    fun deleteProject(id:Long) {
+        val db=writableDatabase
+        db.beginTransaction()
+        try {
+            val args=arrayOf(id.toString())
+            db.delete("entries","project=?",args)
+            db.delete("projects","id=?",args)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
     fun update(e: Entry) {
         writableDatabase.execSQL("UPDATE entries SET details=?,time=? WHERE id=?",arrayOf(JSONObject(e.values).toString(),e.time,e.id))
