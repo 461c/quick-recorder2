@@ -37,7 +37,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
 private enum class Page(val depth:Int) {
-    ROOT(0), WIDGETS(1), APPEARANCE(1), DAY(1), PROJECT(1), PRIVACY(1), BACKUP(1), ENTRY(2)
+    ROOT(0), WIDGETS(1), LICENSES(1), APPEARANCE(1), DAY(1), PROJECT(1), PRIVACY(1), BACKUP(1), ENTRY(2)
 }
 
 internal enum class Transfer { EXPORT, IMPORT }
@@ -166,6 +166,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
     var themeColor by remember { mutableStateOf(prefs.getString("theme_color","系统") ?: "系统") }
     var themeMode by remember { mutableStateOf(prefs.getString("theme_mode","跟随系统") ?: "跟随系统") }
     var lang by remember { mutableStateOf(UiLanguage.entries.firstOrNull { it.tag==prefs.getString("language","") } ?: UiLanguage.SIMPLIFIED) }
+    var licenses by rememberSaveable { mutableStateOf(false) }
     var widgets by rememberSaveable { mutableStateOf(false) }
     var appearance by rememberSaveable { mutableStateOf(false) }
     var privacy by rememberSaveable { mutableStateOf(false) }
@@ -244,12 +245,13 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
     }
 
     var navigationEpoch by remember { mutableIntStateOf(0) }
-    val subPage = day!=null || entry!=null || project!=null || backup || privacy || appearance || widgets
+    val subPage = day!=null || entry!=null || project!=null || backup || privacy || appearance || widgets || licenses
     fun back() {
         when {
             entryId!=0L -> entryId=0L
             day!=null -> day=null
             project!=null -> project=null
+            licenses -> licenses=false
             widgets -> widgets=false
             appearance -> appearance=false
             privacy -> privacy=false
@@ -265,6 +267,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
         project=null
         clearFile()
         backup=false
+        licenses=false
         widgets=false
         appearance=false
         privacy=false
@@ -329,6 +332,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     entry!=null -> Page.ENTRY
                     day!=null -> Page.DAY
                     project!=null -> Page.PROJECT
+                    licenses -> Page.LICENSES
                     widgets -> Page.WIDGETS
                     appearance -> Page.APPEARANCE
                     privacy -> Page.PRIVACY
@@ -403,6 +407,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                     }
                         }
                     }
+                    page==Page.LICENSES -> LicensesScreen(::back)
                     page==Page.WIDGETS -> WidgetSettings(projects,::back)
                     page==Page.APPEARANCE -> AppearanceScreen(::back,themeColor,themeMode,
                         { themeColor=it; prefs.edit().putString("theme_color",it).apply() },
@@ -437,7 +442,7 @@ private fun Recorder(host:MainActivity,picked:PickedFile?,clearFile:()->Unit) {
                             } finally { password.fill(0.toChar()); busy=false }
                         }
                     }
-                    tab==2 -> SettingsScreen({backup=true},{privacy=true},{appearance=true},{widgets=true},settingsScroll)
+                    tab==2 -> SettingsScreen({backup=true},{privacy=true},{appearance=true},{widgets=true},{licenses=true},settingsScroll)
                     else -> pageState.SaveableStateProvider("root") {
                     LazyColumn(Modifier.fillMaxSize().statusBarBlur(),state=listState,
                         contentPadding=PaddingValues(18.dp,WindowInsets.statusBars.asPaddingValues().calculateTopPadding()+PageHeadingTop,18.dp,116.dp),

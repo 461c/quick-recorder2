@@ -141,6 +141,8 @@ private val translations = mapOf(
     "显示模式" to Pair("顯示模式", "Display mode"),
     "历史备份" to Pair("歷史備份", "History backup"),
     "导入或导出历史记录" to Pair("匯入或匯出歷史紀錄", "Import or export history"),
+    "开源许可" to Pair("開源授權", "Open source licenses"),
+    "主要开源组件" to Pair("主要開源元件", "Key open source components"),
     "项目仓库" to Pair("專案儲存庫", "Project repository"),
     "返回设置" to Pair("返回設定", "Back to settings"),
     "删除" to Pair("刪除", "Delete"),

@@ -148,7 +148,7 @@ internal fun AppearanceScreen(back:()->Unit,themeColor:String,themeMode:String,
 }
 
 @Composable
-internal fun SettingsScreen(openBackup: () -> Unit,openPrivacy: () -> Unit,openAppearance:()->Unit,openWidgets:()->Unit,scroll:ScrollState) {
+internal fun SettingsScreen(openBackup: () -> Unit,openPrivacy: () -> Unit,openAppearance:()->Unit,openWidgets:()->Unit,openLicenses:()->Unit,scroll:ScrollState) {
     val lang = LocalLanguage.current
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().statusBarBlur().verticalScroll(scroll).statusBarsPadding().padding(start=22.dp,top=PageHeadingTop,end=22.dp,bottom=22.dp),
@@ -194,7 +194,12 @@ internal fun SettingsScreen(openBackup: () -> Unit,openPrivacy: () -> Unit,openA
                 Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/461c/quick-recorder2"))) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Icon(Icons.AutoMirrored.Filled.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text(lang["项目仓库"]) }
+        Column(Modifier.align(Alignment.CenterHorizontally), horizontalAlignment = Alignment.CenterHorizontally) {
+            SettingsLink(lang["开源许可"], openLicenses)
+            SettingsLink(lang["项目仓库"]) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/461c/quick-recorder2")))
+            }
+        }
         Text("${lang["瞬记"]} · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
         Spacer(Modifier.height(90.dp))
     }
@@ -350,4 +355,45 @@ internal fun ShortcutPicker(title:String,projects:List<Project>,selected:Long,di
             }
         }
     },confirmButton={TextButton(onClick=dismiss) { Text(lang["取消"]) }})
+}
+
+@Composable
+private fun SettingsLink(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Icon(Icons.AutoMirrored.Filled.OpenInNew, null)
+        Spacer(Modifier.width(8.dp))
+        Text(label)
+    }
+}
+
+@Composable
+internal fun LicensesScreen(back: () -> Unit) {
+    val lang = LocalLanguage.current
+    val resources = LocalContext.current.resources
+    val license = remember(resources) {
+        resources.openRawResource(R.raw.apache_license).bufferedReader().use { it.readText() }
+    }
+    SettingsPage(lang["开源许可"], back) {
+        PreferenceGroup(lang["主要开源组件"]) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                for ((name, author) in listOf(
+                    "AndroidX Activity · Lifecycle" to "Android Open Source Project",
+                    "Jetpack Compose · Material 3 · Material Icons" to "Android Open Source Project",
+                    "Kotlin · kotlinx.coroutines" to "JetBrains",
+                    "Zip4j" to "Srikanth Reddy Lingala"
+                )) {
+                    Column {
+                        Text(name, style = MaterialTheme.typography.titleMedium)
+                        Text(author, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        PreferenceGroup("Apache License 2.0") {
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(license, Modifier.padding(20.dp), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
 }
