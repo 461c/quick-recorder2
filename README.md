@@ -1,25 +1,25 @@
-# 瞬记 · Quick Recorder 2
+# Quick Recorder
 
-长按首页项目拖动排序，点项目上的 ＋ 记录一次，保存成功后显示对勾并轻震，自动进入该条记录，点卡片查看该项目所有记录，点编辑修改项目、Emoji 和字段。编辑项目时长按字段拖动排序，点保存生效。字段名称可留空，每种类型限一个未命名字段，显示名称随应用语言变化。时间精确到分钟。点记录可编辑，长按项目页的记录进入多选，使用标题栏删除所选记录。删除项目会同时删除其记录并解除快捷开关绑定。首页概览右上角可切换今日总数和最近两条记录，重新打开应用会保留选择。统计支持按项目筛选，展示月度活动日历、按月和按年图表。柱状图下方是年度像素图和静态占比环图。横向滑动像素图查看各周，点击有记录的格子打开当天详情。点有记录的日期或月份、年份柱子查看对应范围内的记录和环图，记录按时间从早到晚排列。仅当当前统计范围内至少两个项目有记录时才显示环图。月图每页 6 个月，年图每页 5 年，筛选后的首尾记录日期相距超过两年时显示年图。
+Long-press items on the home screen to drag and reorder. Tap the **+** on an item to log an entry—once saved, a checkmark appears with a light vibration, and the entry opens automatically. Tap a card to view all entries for that item, or tap Edit to modify the item, its emoji, and its fields. When editing an item, long-press fields to drag and reorder them, then tap Save to apply. Field names can be left blank (limit one unnamed field per type), and their display names adapt to the app language. Timestamps are accurate to the minute. Tap an entry to edit it, or long-press an entry on the item page to enter multi-select mode and delete selected entries from the top bar. Deleting an item also deletes all its entries and unbinds any linked Quick Settings tiles. In the top-right corner of the home overview, you can toggle between today's total count and the two most recent entries; your choice is remembered when reopening the app. Statistics support filtering by item and display a monthly activity calendar alongside monthly and yearly charts. Below the bar chart are an annual pixel grid and a static breakdown donut chart. Swipe horizontally on the pixel grid to browse weeks, and tap any logged cell to open that day's details. Tap a logged date or a monthly/yearly bar to view the entries and donut chart for that period, with entries sorted chronologically from earliest to latest. The donut chart is only shown when at least two items have entries within the current statistical range. Monthly charts show 6 months per page, and yearly charts show 5 years per page; the yearly chart appears when the filtered first and last entry dates span more than two years.
 
-在设置 → 快捷方式 → 小组件中添加快速记录、今日概览或月度日历。所有快速记录小组件共用一个项目，设备解锁后可点加号记录。概览和日历只展示汇总。
+Add Quick Record, Today's Overview, or Monthly Calendar widgets via **Settings → Shortcuts → Widgets**. All Quick Record widgets share a single item; tap the plus button to log an entry once the device is unlocked. Overview and Calendar widgets display summaries only.
 
-在设置 → 快捷方式 → 控制中心，分别给瞬记 1、2、3 选择项目。Android 13 起可从应用请求添加开关，也可下拉系统快捷设置，进入编辑并拖入对应开关。点一次记录一次。绑定仅保存在此设备。
+Under **Settings → Shortcuts → Quick Settings**, assign items to Quick Record 1, 2, and 3 respectively. On Android 13 and above, you can request to add tiles directly from the app, or pull down the system Quick Settings panel, enter edit mode, and drag the tiles in. Each tap logs one entry. Bindings are stored locally on this device only.
 
-## 隐私和升级
+## Privacy & Upgrades
 
-从 2.2 起使用个人签名。历史备份只支持瞬记 ZIP，不再导入旧版独立 JSON 文件。
+Starting from version 2.2, the app uses a personal signing key. Historical backups only support Quick Recorder ZIP archives; legacy standalone JSON files are no longer supported for import.
 
-3.0 起，未手动设置的隐私选项默认关闭。已保存的开关保持原值。开启应用锁前请设置系统安全锁屏。项目和记录以 AES-256-GCM 分别加密，包装密钥由 Android Keystore 保存。数据库仍能体现行数与记录大小。
+Starting from version 3.0, privacy options that haven't been manually configured are off by default, while previously saved toggles retain their values. Please set up a secure system screen lock before enabling App Lock. Items and entries are encrypted individually with AES-256-GCM, with wrapping keys stored in the Android Keystore. The database can still reflect row counts and entry sizes.
 
-快捷方式默认展示项目名称与 Emoji，可选择仅 Emoji、隐藏名称或分别设置桌面和三个控制中心开关的别名。别名加密保存在本机。锁屏时隐藏项目名称默认关闭，如不希望控制中心透露项目，请在快捷方式中开启。桌面快速记录仅用于主屏幕。点击桌面加号或控制中心开关保存后自动打开记录，开启应用锁时先验证身份。
+By default, shortcuts display both the item name and emoji. You can choose to show emoji only, hide the name, or set separate aliases for the home screen widget and each of the three Quick Settings tiles. Aliases are stored encrypted on the device. "Hide item names on lock screen" is off by default; enable it in Shortcuts if you do not want Quick Settings to reveal item names. The Quick Record widget is for the home screen only. Tapping the home screen plus button or a Quick Settings tile automatically opens the entry after saving; if App Lock is enabled, authentication is required first.
 
-项目字段支持文本、选择（可多选）、图片和评价。每个图片字段可保存一张长边不超过 1600 像素的加密 JPEG；导出时可关闭「包含图片」仅备份字段定义和非图片内容。
+Item fields support text, selection (multi-select supported), image, and rating. Each image field stores one encrypted JPEG with a maximum long edge of 1600 pixels. When exporting, you can turn off "Include images" to back up only field definitions and non-image content.
 
-每次导出默认全部加密；也可以仅加密记录（图片可直接读取），或选择不加密（任何人可读取文件内容）。图片可以不导出。加密条目使用 AES-256，建议用密码管理器生成独立的 20 位以上随机密码。ZIP 文件名和大小并不保密。导入会追加记录。记录 JSON 上限 16 MiB。忘记密码无法恢复，卸载会移除设备密钥和本地记录。外部浏览器可以看到主动打开的链接。
+By default, all exports are fully encrypted. You can also choose to encrypt entries only (leaving images directly readable) or export unencrypted (anyone can read the file contents). Images can be excluded from export. Encrypted entries use AES-256; it is recommended to use a password manager to generate a unique random password of at least 20 characters. ZIP filenames and file sizes are not confidential. Importing appends entries. The entry JSON size limit is 16 MiB. Forgotten passwords cannot be recovered, and uninstalling the app removes the device keys and local entries. External browsers can see links you explicitly open.
 
-[下载 APK](https://github.com/461c/quick-recorder2/raw/refs/heads/apk/QuickRecorder.apk) · [构建](https://github.com/461c/quick-recorder2/actions)
+[Download APK](https://github.com/461c/quick-recorder2/raw/refs/heads/apk/QuickRecorder.apk) · [Builds](https://github.com/461c/quick-recorder2/actions)
 
-Android 12+，SDK 35，JDK 17，Gradle 8.9。CI 独立构建未签名 APK，仅在 release 环境签名。证书 SHA-256 为 `674ab4652e88736216faceeb235792cf28b2688dd8277f9553bd13fe8e58c1a1`。新签名不依赖 Actions 缓存。建议仅允许受保护的 main 部署到 release。
+Android 12+, SDK 35, JDK 17, Gradle 8.9. CI builds an unsigned APK independently and signs it only in the `release` environment. The certificate SHA-256 is `674ab4652e88736216faceeb235792cf28b2688dd8277f9553bd13fe8e58c1a1`. New signing does not rely on Actions cache. It is recommended to only allow the protected `main` branch to deploy to `release`.
 
-界面组件、配色和导航改编自 [拾句](https://github.com/461c/get-your-mean)，保留 Apache 2.0 许可。
+UI components, color scheme, and navigation are adapted from [拾句](https://github.com/461c/get-your-mean), retaining the Apache 2.0 license.
